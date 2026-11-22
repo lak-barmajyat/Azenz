@@ -133,28 +133,21 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 8
                 spacing: 10
-                Repeater {
-                    model: [
-                        {label: qsTr("TOTAL RÈGLEMENTS"), value: root.totalText, highlighted: false},
-                        {label: qsTr("MONTANT AFFECTÉ"), value: root.affectedText, highlighted: false},
-                        {label: qsTr("MONTANT RESTANT"), value: root.remainingText, highlighted: true}
-                    ]
-                    Rectangle {
-                        id: totalCard
-                        required property var modelData
-                        Layout.preferredWidth: modelData.highlighted ? 175 : 140
-                        Layout.fillHeight: true
-                        radius: 4
-                        color: modelData.highlighted ? Colors.navy : Colors.canvas
-                        border.color: modelData.highlighted ? Colors.navy : Colors.border
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            spacing: 2
-                            Label { text: totalCard.modelData.label; color: totalCard.modelData.highlighted ? "#CBD5E1" : Colors.textSecondary; font.pixelSize: 9 }
-                            Label { text: totalCard.modelData.value; color: totalCard.modelData.highlighted ? "#86EFAC" : Colors.text; font.pixelSize: totalCard.modelData.highlighted ? 15 : 12; font.weight: Font.Bold; tabular: true }
-                        }
-                    }
+                FinancialTotal {
+                    title: qsTr("Total règlements")
+                    amountText: root.totalText
+                    Layout.preferredWidth: root.width < 900 ? 136 : 168
+                }
+                FinancialTotal {
+                    title: qsTr("Montant affecté")
+                    amountText: root.affectedText
+                    Layout.preferredWidth: root.width < 900 ? 136 : 168
+                }
+                FinancialTotal {
+                    title: qsTr("Montant restant")
+                    amountText: root.remainingText
+                    emphasized: true
+                    Layout.preferredWidth: root.width < 900 ? 155 : 170
                 }
                 Item { Layout.fillWidth: true }
                 AzenzButton { id: backButton; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; size: "compact" }
