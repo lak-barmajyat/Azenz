@@ -50,7 +50,7 @@ Rectangle {
                 spacing: 6
                 AzenzButton { id: newButton; text: qsTr("Nouveau"); iconName: "add"; size: "compact"; enabled: !root.busy }
                 AzenzButton { id: editButton; text: qsTr("Modifier"); iconName: "edit"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
-                AzenzButton { id: deleteButton; text: qsTr("Supprimer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
+                AzenzButton { id: deleteButton; text: qsTr("Annuler"); iconName: "delete"; variant: "danger"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
                 AzenzButton { id: duplicateButton; text: qsTr("Dupliquer"); iconName: "copy"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
                 AzenzButton { id: printButton; text: qsTr("Imprimer"); iconName: "print"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
                 Item { Layout.fillWidth: true }

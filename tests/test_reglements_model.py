@@ -1,6 +1,15 @@
+import csv
+import tempfile
 import unittest
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import MagicMock
 
+from database.models.d_document_reglements import DDocumentReglements
+from database.models.d_documents import DDocuments
+from database.models.d_reglements import DReglements, DReglementsStatutReglement
 from modules.reglements.model import ReglementsModel
+from modules.reglements.printing import render_payments
 
 
 class ReglementsModelTests(unittest.TestCase):
@@ -68,6 +77,78 @@ class ReglementsModelTests(unittest.TestCase):
         self.model.applyFilters("clients", "", "", "", "", "", "", "2026-12-01", "2026-11-01")
         self.assertEqual(failures, ["invalid_range"])
         self.assertEqual(len(self.model.records), 1)
+
+    def test_csv_export_contains_payment_balances(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reglements.csv"
+            ReglementsModel._write_csv(path, self.model.records)
+            self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+            with path.open(encoding="utf-8-sig", newline="") as exported:
+                rows = list(csv.reader(exported, delimiter=";"))
+        self.assertIn("Montant affecté", rows[0])
+        self.assertEqual(rows[1][0], "REG-001")
+
+    def test_payment_pdf_is_created(self) -> None:
+        payment = {
+            "code": "REG-001",
+            "date": "2026-11-28",
+            "tierCode": "CL-001",
+            "tier": "Client Atlas",
+            "mode": "Virement Bancaire",
+            "status": "Imputé partiellement",
+            "amount": Decimal("1000"),
+            "affectedAmount": Decimal("600"),
+            "remainingAmount": Decimal("400"),
+            "reference": "VIR-42",
+            "comment": "Règlement de la facture FA-001",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = render_payments(Path(directory) / "reglement.pdf", [payment])
+            content = path.read_bytes()
+        self.assertTrue(content.startswith(b"%PDF-"))
+        self.assertGreater(len(content), 1_000)
+
+    def test_cancellation_reverses_allocations_and_document_balance(self) -> None:
+        payment = DReglements(
+            id=1,
+            code_reglement="REG-001",
+            tier_id=1,
+            date_reglement=None,
+            sens_reglement="ENTREE",
+            montant_total=Decimal("100"),
+            montant_affecte=Decimal("60"),
+            montant_restant=Decimal("40"),
+            statut_reglement="IMPUTE_PARTIEL",
+        )
+        allocation = DDocumentReglements(
+            id=1,
+            document_id=10,
+            reglement_id=1,
+            montant_affecte=Decimal("60"),
+            type_affectation="REGLEMENT",
+        )
+        document = DDocuments(
+            id=10,
+            type_document_id=1,
+            code_document="FA-001",
+            montant_net_ttc=Decimal("200"),
+            montant_paye=Decimal("60"),
+            montant_restant=Decimal("140"),
+            status="VALIDE",
+            date_document=None,
+        )
+        session = MagicMock()
+        session.scalars.side_effect = [[payment], [allocation], [document]]
+
+        count = ReglementsModel._cancel_payments.__wrapped__(self.model, [1], session=session)
+
+        self.assertEqual(count, 1)
+        self.assertEqual(payment.statut_reglement, DReglementsStatutReglement.ANNULE)
+        self.assertEqual(payment.montant_affecte, 0)
+        self.assertEqual(payment.montant_restant, Decimal("100"))
+        self.assertEqual(document.montant_paye, 0)
+        self.assertEqual(document.montant_restant, Decimal("200"))
+        session.execute.assert_called_once()
 
 
 if __name__ == "__main__":

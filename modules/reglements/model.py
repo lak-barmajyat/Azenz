@@ -1,31 +1,36 @@
 from __future__ import annotations
 
+import csv
 from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Property, QObject, QThread, Signal, Slot
-from sqlalchemy import select
+from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
+from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from database.models.d_reglements import DReglements
+from database.models.d_document_reglements import DDocumentReglements
+from database.models.d_documents import DDocuments
+from database.models.d_reglements import DReglements, DReglementsStatutReglement
 from database.models.d_tiers import DTiers
 from database.session import with_session
+from modules.reglements.printing import render_payments
 from services.logger import get_logger
+from services.paths import app_data_dir
 
 
-class _LoadThread(QThread):
-    def __init__(
-        self, operation: Callable[[], list[dict[str, Any]] | None], parent: QObject
-    ) -> None:
+class _Worker(QThread):
+    def __init__(self, operation: Callable[[], Any], parent: QObject) -> None:
         super().__init__(parent)
         self._operation = operation
-        self.records: list[dict[str, Any]] | None = None
+        self.result: Any = None
 
     def run(self) -> None:
-        self.records = self._operation()
+        self.result = self._operation()
 
 
 class ReglementsModel(QObject):
@@ -33,6 +38,12 @@ class ReglementsModel(QObject):
     busyChanged = Signal()
     loadFailed = Signal(str)
     validationFailed = Signal(str)
+    cancellationCompleted = Signal(int)
+    cancellationFailed = Signal(str)
+    exportCompleted = Signal(str)
+    exportFailed = Signal(str)
+    printCompleted = Signal(str)
+    printFailed = Signal(str)
 
     _MODE_LABELS = {
         "VIREMENT": "Virement Bancaire",
@@ -57,7 +68,8 @@ class ReglementsModel(QObject):
         self._logger = get_logger(__name__)
         self._preview = preview
         self._closing = False
-        self._worker: _LoadThread | None = None
+        self._worker: _Worker | None = None
+        self._operation = ""
         self._source: list[dict[str, Any]] = []
         self._records: list[dict[str, Any]] = []
         self._totals = {"total": 0.0, "affected": 0.0, "remaining": 0.0}
@@ -87,7 +99,11 @@ class ReglementsModel(QObject):
         if self._preview:
             self._publish()
             return
-        self._worker = _LoadThread(self._load, self)
+        self._start("load", self._load)
+
+    def _start(self, operation: str, callback: Callable[[], Any]) -> None:
+        self._operation = operation
+        self._worker = _Worker(callback, self)
         self._worker.finished.connect(self._complete)
         self.busyChanged.emit()
         self._worker.start()
@@ -97,14 +113,32 @@ class ReglementsModel(QObject):
         worker = self._worker
         if worker is None:
             return
+        operation = self._operation
+        result = worker.result
         self._worker = None
+        self._operation = ""
         self.busyChanged.emit()
-        if worker.records is None:
-            self.loadFailed.emit("service_unavailable")
-        else:
-            self._source = worker.records
-            self._publish()
         worker.deleteLater()
+        if operation == "load":
+            if not isinstance(result, list):
+                self.loadFailed.emit("service_unavailable")
+            else:
+                self._source = result
+                self._publish()
+        elif operation == "cancel":
+            if isinstance(result, int):
+                self.cancellationCompleted.emit(result)
+                if not self._closing:
+                    self.refresh()
+            else:
+                self.cancellationFailed.emit(str(result or "service_unavailable"))
+        elif operation == "print":
+            if not isinstance(result, str) or result in {"not_found", "service_unavailable"}:
+                self.printFailed.emit(str(result or "service_unavailable"))
+            elif not QDesktopServices.openUrl(QUrl.fromLocalFile(result)):
+                self.printFailed.emit("open_failed")
+            else:
+                self.printCompleted.emit(result)
 
     @Slot()
     def shutdown(self) -> None:
@@ -112,6 +146,65 @@ class ReglementsModel(QObject):
         if self._worker is not None:
             self._worker.wait()
             self._complete()
+
+    @Slot("QVariantList")
+    def cancelPayments(self, payment_ids: list[int]) -> None:
+        ids = sorted({int(value) for value in payment_ids if int(value) > 0})
+        if not ids or self.busy or self._closing:
+            return
+        if self._preview:
+            self.cancellationFailed.emit("preview_only")
+            return
+        self._start("cancel", lambda: self._cancel(ids))
+
+    @Slot(QUrl, "QVariantList")
+    def exportCsv(self, destination: QUrl, records: list[dict[str, Any]]) -> None:
+        if destination.isEmpty() or not destination.isLocalFile():
+            self.exportFailed.emit("invalid_destination")
+            return
+        path = Path(destination.toLocalFile())
+        if path.suffix.casefold() != ".csv":
+            path = path.with_suffix(".csv")
+        try:
+            self._write_csv(path, records)
+        except (OSError, ValueError):
+            self._logger.exception("Payment list export failed")
+            self.exportFailed.emit("write_failed")
+            return
+        self.exportCompleted.emit(str(path))
+
+    @staticmethod
+    def _write_csv(path: Path, records: list[dict[str, Any]]) -> None:
+        columns = (
+            ("code", "Code règlement"),
+            ("tierCode", "Code tiers"),
+            ("tier", "Tiers"),
+            ("mode", "Mode de règlement"),
+            ("status", "Statut"),
+            ("date", "Date"),
+            ("amount", "Montant total"),
+            ("affectedAmount", "Montant affecté"),
+            ("remainingAmount", "Montant restant"),
+            ("reference", "Référence"),
+            ("comment", "Description"),
+        )
+        with path.open("w", encoding="utf-8-sig", newline="") as output:
+            writer = csv.writer(output, delimiter=";")
+            writer.writerow([title for _, title in columns])
+            for record in records:
+                writer.writerow([record.get(key, "") for key, _ in columns])
+
+    @Slot("QVariantList")
+    def printPayments(self, payment_ids: list[int]) -> None:
+        ids = sorted({int(value) for value in payment_ids if int(value) > 0})
+        if not ids or self.busy or self._closing:
+            return
+        if self._preview:
+            self.printFailed.emit("preview_only")
+            return
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = app_data_dir() / "prints" / f"reglements-{timestamp}.pdf"
+        self._start("print", lambda: self._create_printout(ids, destination))
 
     @Slot(str, str, str, str, str, str, str, str, str)
     def applyFilters(
@@ -267,3 +360,122 @@ class ReglementsModel(QObject):
                 }
             )
         return records
+
+    def _cancel(self, payment_ids: list[int]) -> int | str:
+        try:
+            return self._cancel_payments(payment_ids)
+        except ValueError as error:
+            return str(error)
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Payment cancellation failed")
+            return "service_unavailable"
+
+    @with_session()
+    def _cancel_payments(self, payment_ids: list[int], *, session: Session) -> int:
+        payments = list(
+            session.scalars(
+                select(DReglements)
+                .where(DReglements.id.in_(payment_ids))
+                .order_by(DReglements.id)
+                .with_for_update()
+            )
+        )
+        if len(payments) != len(payment_ids):
+            raise ValueError("invalid_payment")
+        if any(
+            getattr(payment.statut_reglement, "value", payment.statut_reglement) == "ANNULE"
+            for payment in payments
+        ):
+            raise ValueError("already_cancelled")
+
+        allocations = list(
+            session.scalars(
+                select(DDocumentReglements)
+                .where(DDocumentReglements.reglement_id.in_(payment_ids))
+                .order_by(DDocumentReglements.document_id, DDocumentReglements.id)
+                .with_for_update()
+            )
+        )
+        document_ids = sorted({allocation.document_id for allocation in allocations})
+        documents = {
+            document.id: document
+            for document in session.scalars(
+                select(DDocuments)
+                .where(DDocuments.id.in_(document_ids))
+                .order_by(DDocuments.id)
+                .with_for_update()
+            )
+        }
+        reversals: dict[int, Decimal] = {}
+        for allocation in allocations:
+            reversals[allocation.document_id] = reversals.get(
+                allocation.document_id, Decimal(0)
+            ) + Decimal(allocation.montant_affecte)
+        for document_id, amount in reversals.items():
+            document = documents.get(document_id)
+            if document is None or document.montant_paye < amount:
+                raise ValueError("invalid_balance")
+            document.montant_paye -= amount
+            document.montant_restant = document.montant_net_ttc - document.montant_paye
+
+        if allocations:
+            session.execute(
+                delete(DDocumentReglements).where(DDocumentReglements.reglement_id.in_(payment_ids))
+            )
+        for payment in payments:
+            payment.montant_affecte = Decimal(0)
+            payment.montant_restant = payment.montant_total
+            payment.statut_reglement = DReglementsStatutReglement.ANNULE
+        return len(payments)
+
+    def _create_printout(self, payment_ids: list[int], destination: Path) -> str:
+        try:
+            payments = self._load_print_payments(payment_ids)
+            if not payments:
+                return "not_found"
+            render_payments(destination, payments)
+            return str(destination)
+        except (
+            ArithmeticError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            SQLAlchemyError,
+            TypeError,
+            ValueError,
+        ):
+            destination.unlink(missing_ok=True)
+            self._logger.exception("Payment PDF generation failed")
+            return "service_unavailable"
+
+    @with_session()
+    def _load_print_payments(
+        self, payment_ids: list[int], *, session: Session
+    ) -> list[dict[str, Any]]:
+        rows = session.execute(
+            select(DReglements, DTiers)
+            .join(DTiers, DReglements.tier_id == DTiers.id)
+            .where(DReglements.id.in_(payment_ids))
+            .order_by(DReglements.date_reglement, DReglements.id)
+        ).all()
+        return [
+            {
+                "code": payment.code_reglement,
+                "date": payment.date_reglement,
+                "tierCode": tier.code_tiers,
+                "tier": tier.raison_sociale,
+                "mode": self._MODE_LABELS.get(
+                    (payment.mode_reglement or "").upper(), payment.mode_reglement or ""
+                ),
+                "status": self._STATUS_LABELS.get(
+                    str(getattr(payment.statut_reglement, "value", payment.statut_reglement)),
+                    (str(payment.statut_reglement), "neutral"),
+                )[0],
+                "amount": payment.montant_total,
+                "affectedAmount": payment.montant_affecte,
+                "remainingAmount": payment.montant_restant,
+                "reference": payment.reference_piece or "",
+                "comment": payment.description or "",
+            }
+            for payment, tier in rows
+        ]

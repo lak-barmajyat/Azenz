@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Dialogs
 import "../../qml/components"
 import "ReglementsSample.js" as Sample
 
@@ -8,6 +9,7 @@ ReglementsView {
     property bool previewMode: false
     property var sourceRows: []
     property bool loadError: false
+    property var pendingCancellation: []
     readonly property string category: activeTab === 1 ? "fournisseurs" : "clients"
     // qmllint disable unqualified
     readonly property var backend: typeof reglementsModel !== "undefined" ? reglementsModel : null
@@ -58,6 +60,30 @@ ReglementsView {
         return rows.filter(function(row) { return grid.selectedIds.indexOf(row.id) >= 0; });
     }
 
+    function requestAction(action, target) {
+        if (busy)
+            return;
+        var selected = target || selectedRows();
+        if (["edit", "duplicate"].indexOf(action) >= 0 && selected.length !== 1)
+            return;
+        if (["delete", "print"].indexOf(action) >= 0 && selected.length === 0)
+            return;
+        if (action === "delete" && !previewMode) {
+            pendingCancellation = selected.slice();
+            confirmCancellation.open();
+            return;
+        }
+        if (action === "export" && !previewMode) {
+            exportDialog.open();
+            return;
+        }
+        if (action === "print" && !previewMode && backend) {
+            backend.printPayments(selected.map(function(row) { return row.id; }));
+            return;
+        }
+        actionRequested(action, selected);
+    }
+
     Component.onCompleted: {
         if (!backend)
             return;
@@ -88,19 +114,35 @@ ReglementsView {
                     ? qsTr("La date de début doit précéder la date de fin.")
                     : qsTr("Veuillez saisir des dates valides (JJ/MM/AAAA).");
         }
+        function onCancellationCompleted(count) { root.filterError = ""; }
+        function onCancellationFailed(code) {
+            root.filterError = code === "already_cancelled"
+                    ? qsTr("Un règlement sélectionné est déjà annulé.")
+                    : code === "invalid_balance"
+                    ? qsTr("Annulation impossible : les soldes des documents sont incohérents.")
+                    : qsTr("Impossible d’annuler les règlements sélectionnés.");
+        }
+        function onExportCompleted(path) { root.filterError = ""; }
+        function onExportFailed(code) { root.filterError = qsTr("Impossible d’enregistrer le fichier d’export."); }
+        function onPrintCompleted(path) { root.filterError = ""; }
+        function onPrintFailed(code) {
+            root.filterError = code === "open_failed"
+                    ? qsTr("Le PDF a été créé, mais son ouverture a échoué.")
+                    : qsTr("Impossible de créer le règlement à imprimer.");
+        }
     }
     Connections { target: root.filters; function onApplyRequested() { root.applyFilters(); } function onResetRequested() { root.resetFilters(); } }
-    Connections { target: root.newButton; function onClicked() { root.actionRequested("new", []); } }
-    Connections { target: root.editButton; function onClicked() { root.actionRequested("edit", root.selectedRows()); } }
-    Connections { target: root.deleteButton; function onClicked() { root.actionRequested("delete", root.selectedRows()); } }
-    Connections { target: root.duplicateButton; function onClicked() { root.actionRequested("duplicate", root.selectedRows()); } }
-    Connections { target: root.printButton; function onClicked() { root.actionRequested("print", root.selectedRows()); } }
-    Connections { target: root.exportButton; function onClicked() { root.actionRequested("export", root.rows); } }
+    Connections { target: root.newButton; function onClicked() { root.requestAction("new", []); } }
+    Connections { target: root.editButton; function onClicked() { root.requestAction("edit"); } }
+    Connections { target: root.deleteButton; function onClicked() { root.requestAction("delete"); } }
+    Connections { target: root.duplicateButton; function onClicked() { root.requestAction("duplicate"); } }
+    Connections { target: root.printButton; function onClicked() { root.requestAction("print"); } }
+    Connections { target: root.exportButton; function onClicked() { root.requestAction("export", root.rows); } }
     Connections { target: root.refreshButton; function onClicked() { if (root.backend) root.backend.refresh(); } }
     Connections { target: root.backButton; function onClicked() { root.backRequested(); } }
     Connections {
         target: root.grid
-        function onRowActivated(record) { root.actionRequested("edit", [record]); }
+        function onRowActivated(record) { root.requestAction("edit", [record]); }
         function onContextMenuRequested(record, x, y) {
             rowMenu.targetRecord = record;
             rowMenu.popup(root.grid, x, y);
@@ -108,8 +150,31 @@ ReglementsView {
     }
     ContextMenu {
         id: rowMenu
-        ContextMenuItem { text: qsTr("Modifier"); iconName: "edit"; onTriggered: root.actionRequested("edit", [rowMenu.targetRecord]) }
-        ContextMenuItem { text: qsTr("Dupliquer"); iconName: "copy"; onTriggered: root.actionRequested("duplicate", [rowMenu.targetRecord]) }
-        ContextMenuItem { text: qsTr("Supprimer"); iconName: "delete"; destructive: true; onTriggered: root.actionRequested("delete", [rowMenu.targetRecord]) }
+        ContextMenuItem { text: qsTr("Modifier"); iconName: "edit"; onTriggered: root.requestAction("edit", [rowMenu.targetRecord]) }
+        ContextMenuItem { text: qsTr("Dupliquer"); iconName: "copy"; onTriggered: root.requestAction("duplicate", [rowMenu.targetRecord]) }
+        ContextMenuItem { text: qsTr("Imprimer"); iconName: "print"; onTriggered: root.requestAction("print", [rowMenu.targetRecord]) }
+        MenuSeparator {}
+        ContextMenuItem { text: qsTr("Annuler"); iconName: "delete"; destructive: true; onTriggered: root.requestAction("delete", [rowMenu.targetRecord]) }
+    }
+    AzenzDialog {
+        id: confirmCancellation
+        dialogType: "destructive"
+        title: qsTr("Confirmer l’annulation")
+        message: qsTr("Annuler %n règlement(s) sélectionné(s) ?", "", root.pendingCancellation.length)
+        supportingMessage: qsTr("Les affectations seront retirées et les soldes des documents recalculés.")
+        onAccepted: {
+            if (root.backend)
+                root.backend.cancelPayments(root.pendingCancellation.map(function(row) { return row.id; }));
+            root.pendingCancellation = [];
+        }
+        onRejected: root.pendingCancellation = []
+    }
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Exporter la liste des règlements")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Fichier Excel CSV (*.csv)")]
+        defaultSuffix: "csv"
+        onAccepted: if (root.backend) root.backend.exportCsv(selectedFile, root.rows)
     }
 }
