@@ -1,0 +1,142 @@
+import QtQuick
+import QtQuick.Layouts
+import "../../qml/components"
+import "../../qml/controls"
+import "../../qml/theme"
+
+Rectangle {
+    id: root
+    property string pageTitle: qsTr("Nouveau règlement")
+    property string errorMessage: ""
+    property bool busy: false
+    property var tierOptions: []
+    property var documentOptions: []
+    property var allocationRows: []
+    property alias codeField: code
+    property alias tierPicker: tier
+    property alias dateField: paymentDate
+    property alias modePicker: mode
+    property alias statusPicker: status
+    property alias amountField: amount
+    property alias referenceField: reference
+    property alias descriptionField: description
+    property alias documentPicker: document
+    property alias allocationAmountField: allocationAmount
+    property alias addAllocationButton: addAllocation
+    property alias removeAllocationButton: removeAllocation
+    property alias allocationGrid: allocationGrid
+    property alias backButton: back
+    property alias saveButton: save
+
+    color: Colors.canvas
+    LayoutMirroring.enabled: Theme.rightToLeft
+    LayoutMirroring.childrenInherit: true
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 9
+
+        Label { text: root.pageTitle; font.pixelSize: 20; font.weight: Font.Bold; color: Colors.navy }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: fields.implicitHeight + 16
+            color: Colors.surface
+            border.color: Colors.border
+            radius: 4
+            GridLayout {
+                id: fields
+                anchors.fill: parent
+                anchors.margins: 8
+                columns: width < 1000 ? 3 : 4
+                columnSpacing: 9
+                rowSpacing: 8
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Code règlement"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzTextField { id: code; Layout.fillWidth: true; inputType: "documentCode" }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Tiers"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzComboBox { id: tier; Layout.fillWidth: true; model: root.tierOptions; searchable: true }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Date"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    DateInput { id: paymentDate; Layout.fillWidth: true }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Mode de règlement"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzComboBox {
+                        id: mode
+                        Layout.fillWidth: true
+                        model: [qsTr("Virement Bancaire"), qsTr("Chèque"), qsTr("Traite"), qsTr("Espèces"), qsTr("Carte Bancaire")]
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Montant"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzTextField { id: amount; Layout.fillWidth: true; inputType: "currency" }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Statut initial"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzComboBox { id: status; Layout.fillWidth: true; model: [qsTr("Brouillon"), qsTr("Validé"), qsTr("Impayé")] }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Référence de pièce"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzTextField { id: reference; Layout.fillWidth: true }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Description"); color: Colors.textSecondary; font.pixelSize: 10 }
+                    AzenzTextField { id: description; Layout.fillWidth: true }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 54
+            color: Colors.surface
+            border.color: Colors.border
+            radius: 4
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                Label { text: qsTr("Affecter à"); color: Colors.textSecondary }
+                AzenzComboBox { id: document; Layout.fillWidth: true; model: root.documentOptions; searchable: true }
+                AzenzTextField { id: allocationAmount; Layout.preferredWidth: 170; inputType: "currency"; placeholderText: qsTr("Montant") }
+                AzenzButton { id: addAllocation; text: qsTr("Ajouter"); iconName: "add"; size: "compact"; enabled: !root.busy && document.currentIndex >= 0 }
+                AzenzButton { id: removeAllocation; text: qsTr("Retirer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: !root.busy && allocationGrid.selectionCount > 0 }
+            }
+        }
+
+        DataGrid {
+            id: allocationGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 180
+            rows: root.allocationRows
+            columns: [
+                {key: "documentCode", title: qsTr("DOCUMENT"), width: Math.max(300, allocationGrid.width - 220)},
+                {key: "amount", title: qsTr("MONTANT AFFECTÉ"), type: "currency", suffix: "MAD", alignment: "right", width: 200}
+            ]
+            footerSummary: qsTr("%1 affectation(s)").arg(root.allocationRows.length)
+        }
+
+        Label { text: root.errorMessage; visible: text !== ""; color: Colors.danger; Layout.fillWidth: true }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; enabled: !root.busy }
+            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy }
+        }
+    }
+}

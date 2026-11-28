@@ -12,6 +12,9 @@ ShellView {
     property int documentId: 0
     property string stockDocumentAction: "new"
     property int stockDocumentId: 0
+    property string paymentAction: "new"
+    property int paymentId: 0
+    property string paymentCategory: "clients"
     documentPageTitle: documentAction === "edit" ? qsTr("Modifier le document")
                        : documentAction === "duplicate" ? qsTr("Dupliquer le document")
                        : qsTr("Nouveau document")
@@ -27,6 +30,9 @@ ShellView {
                                             ? pageLoader.item : null
     readonly property var payments: root.currentPage === "payments" && pageLoader.status === Loader.Ready
                                     ? pageLoader.item : null
+    readonly property var paymentEditor: root.currentPage === "payments/edit"
+                                         && pageLoader.status === Loader.Ready
+                                         ? pageLoader.item : null
     readonly property var stock: root.currentPage === "stock" && pageLoader.status === Loader.Ready
                                  ? pageLoader.item : null
     readonly property var stockDocument: root.currentPage === "stock/new" && pageLoader.status === Loader.Ready
@@ -52,6 +58,8 @@ ShellView {
                 ? "../achats/nouveau_doc/NouveauDoc.qml"
                 : root.currentPage === "payments"
                 ? "../reglements/Reglements.qml"
+                : root.currentPage === "payments/edit"
+                ? "../reglements/ReglementEditor.qml"
                 : root.currentPage === "stock"
                 ? "../stockage/liste_stock/ListeStock.qml"
                 : root.currentPage === "stock/new"
@@ -69,6 +77,8 @@ ShellView {
             } else if (root.currentPage === "payments") {
                 item.sourceRows = root.paymentRows;
                 item.previewMode = root.previewMode;
+            } else if (root.currentPage === "payments/edit") {
+                item.openPayment(root.paymentAction, root.paymentId, root.paymentCategory);
             } else if (root.currentPage === "stock") {
                 item.sourceRows = root.stockRows;
                 item.previewMode = root.previewMode;
@@ -135,7 +145,21 @@ ShellView {
             target: root.payments
             ignoreUnknownSignals: true
             function onBackRequested() { root.showPage("dashboard"); }
-            function onActionRequested(action, records) { root.paymentActionRequested(action, records); }
+            function onActionRequested(action, records) {
+                if (action === "new" || (["edit", "duplicate"].indexOf(action) >= 0 && records.length === 1)) {
+                    root.paymentAction = action;
+                    root.paymentId = action === "new" ? 0 : records[0].id;
+                    root.paymentCategory = action === "new" ? root.payments.category : records[0].category;
+                    root.showPage("payments/edit");
+                } else {
+                    root.paymentActionRequested(action, records);
+                }
+            }
+        }
+        Connections {
+            target: root.paymentEditor
+            ignoreUnknownSignals: true
+            function onBackRequested() { root.showPage("payments"); }
         }
         Connections {
             target: root.stock

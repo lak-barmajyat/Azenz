@@ -6,6 +6,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import datetime
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -18,11 +19,14 @@ from database.models import (
     Base,
     DArticles,
     DDocumentLignes,
+    DDocumentReglements,
     DDocuments,
+    DReglements,
     DTiers,
     PTvas,
     PTypesDocuments,
 )
+from modules.reglements.editor_model import ReglementEditorModel
 from modules.ventes.liste_ventes.model import ListeVentesModel
 from modules.ventes.nouveau_doc import NouveauDocModel
 
@@ -59,7 +63,16 @@ class NouveauDocDatabaseTests(unittest.TestCase):
         self.session_patch.start()
         self.addCleanup(self.session_patch.stop)
         with Session(self.engine) as session, session.begin():
-            for table in (DDocumentLignes, DDocuments, DArticles, DTiers, PTypesDocuments, PTvas):
+            for table in (
+                DDocumentReglements,
+                DReglements,
+                DDocumentLignes,
+                DDocuments,
+                DArticles,
+                DTiers,
+                PTypesDocuments,
+                PTvas,
+            ):
                 session.execute(delete(table))
             session.add(PTvas(id=1, code_tva="TVA20", nom_tva="TVA 20%", taux=20))
             session.add(
@@ -330,6 +343,60 @@ class NouveauDocDatabaseTests(unittest.TestCase):
         self.assertEqual(documents[0]["lines"][0]["reference"], "ART001")
         self.assertEqual(documents[0]["lines"][0]["priceTTC"], Decimal("14.814814"))
         self.assertEqual(documents[0]["lines"][0]["totalTTC"], Decimal("29.629628"))
+
+    def test_payment_creation_and_edit_recalculate_document_balance(self):
+        with Session(self.engine) as session, session.begin():
+            session.add(
+                DDocuments(
+                    id=50,
+                    type_document_id=1,
+                    code_document="FA-PAYMENT",
+                    tier_id=1,
+                    montant_net_ttc=Decimal("200"),
+                    montant_paye=Decimal(0),
+                    montant_restant=Decimal("200"),
+                    status="VALIDE",
+                    date_document=datetime(2026, 11, 28),
+                )
+            )
+        editor = ReglementEditorModel()
+        self.addCleanup(editor.shutdown)
+        payload = {
+            "id": 0,
+            "automaticCode": True,
+            "tierId": 1,
+            "date": "2026-11-28",
+            "mode": "Virement Bancaire",
+            "status": "Validé",
+            "amount": "100",
+            "reference": "VIR-001",
+            "description": "Acompte",
+            "allocations": [{"documentId": 50, "amount": "60"}],
+        }
+        created = editor._persist(payload)
+        self.assertEqual(created["code"], "REG-2026-0001")
+        with Session(self.engine) as session:
+            payment = session.get(DReglements, created["id"])
+            document = session.get(DDocuments, 50)
+            self.assertEqual(payment.montant_affecte, Decimal("60"))
+            self.assertEqual(payment.statut_reglement, "IMPUTE_PARTIEL")
+            self.assertEqual(document.montant_paye, Decimal("60"))
+            self.assertEqual(document.montant_restant, Decimal("140"))
+
+        editor._persist(
+            {
+                **payload,
+                "id": created["id"],
+                "automaticCode": False,
+                "allocations": [{"documentId": 50, "amount": "100"}],
+            }
+        )
+        with Session(self.engine) as session:
+            payment = session.get(DReglements, created["id"])
+            document = session.get(DDocuments, 50)
+            self.assertEqual(payment.statut_reglement, "IMPUTE_TOTAL")
+            self.assertEqual(document.montant_paye, Decimal("100"))
+            self.assertEqual(document.montant_restant, Decimal("100"))
 
 
 if __name__ == "__main__":

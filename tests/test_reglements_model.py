@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from database.models.d_document_reglements import DDocumentReglements
 from database.models.d_documents import DDocuments
 from database.models.d_reglements import DReglements, DReglementsStatutReglement
+from modules.reglements.editor_model import ReglementEditorModel
 from modules.reglements.model import ReglementsModel
 from modules.reglements.printing import render_payments
 
@@ -149,6 +150,20 @@ class ReglementsModelTests(unittest.TestCase):
         self.assertEqual(document.montant_paye, 0)
         self.assertEqual(document.montant_restant, Decimal("200"))
         session.execute.assert_called_once()
+
+    def test_editor_derives_allocation_status(self) -> None:
+        self.assertEqual(
+            ReglementEditorModel._status("Brouillon", Decimal(0), Decimal(100)),
+            DReglementsStatutReglement.BROUILLON,
+        )
+        self.assertEqual(
+            ReglementEditorModel._status("Validé", Decimal(40), Decimal(100)),
+            DReglementsStatutReglement.IMPUTE_PARTIEL,
+        )
+        self.assertEqual(
+            ReglementEditorModel._status("Validé", Decimal(100), Decimal(100)),
+            DReglementsStatutReglement.IMPUTE_TOTAL,
+        )
 
 
 if __name__ == "__main__":
