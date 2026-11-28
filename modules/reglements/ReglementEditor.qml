@@ -49,9 +49,30 @@ ReglementEditorView {
         if (!loadingFields) dirty = true;
     }
 
+    function numberValue(value) {
+        return Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+    }
+
+    function fillMaximumAllocation(index) {
+        var option = index >= 0 && index < eligibleDocuments.length ? eligibleDocuments[index] : null;
+        if (!option) {
+            allocationAmountField.text = "";
+            return;
+        }
+        var paymentAmount = numberValue(amountField.text);
+        var allocatedAmount = allocations.reduce(function(sum, row) {
+            return sum + Number(row.amount || 0);
+        }, 0);
+        var paymentRemaining = Math.max(0, paymentAmount - allocatedAmount);
+        var maximum = Math.min(Number(option.remaining || 0), paymentRemaining);
+        allocationAmountField.text = maximum > 0
+                ? maximum.toLocaleString(Qt.locale("fr_FR"), "f", 2) : "";
+        errorMessage = maximum > 0 ? "" : qsTr("Le règlement ne contient plus de montant disponible à affecter.");
+    }
+
     function addAllocation() {
         var option = documentPicker.currentIndex >= 0 ? eligibleDocuments[documentPicker.currentIndex] : null;
-        var value = Number(String(allocationAmountField.text || "").replace(/\s/g, "").replace(",", "."));
+        var value = numberValue(allocationAmountField.text);
         if (!option || !isFinite(value) || value <= 0) {
             errorMessage = qsTr("Sélectionnez un document et saisissez un montant valide.");
             return;
@@ -122,6 +143,10 @@ ReglementEditorView {
     }
     Connections { target: root.codeField; function onTextChanged() { root.markDirty(); } }
     Connections { target: root.tierPicker; function onActivated(index) { root.markDirty(); } }
+    Connections {
+        target: root.documentPicker
+        function onActivated(index) { root.fillMaximumAllocation(index); }
+    }
     Connections { target: root.dateField; function onDateEdited(value) { root.markDirty(); } }
     Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.statusPicker; function onActivated(index) { root.markDirty(); } }

@@ -165,6 +165,16 @@ class ReglementsModelTests(unittest.TestCase):
             DReglementsStatutReglement.IMPUTE_TOTAL,
         )
 
+    def test_allocation_schema_is_many_to_many(self) -> None:
+        unique_indexes = {
+            tuple(column.name for column in index.columns)
+            for index in DDocumentReglements.__table__.indexes
+            if index.unique
+        }
+        self.assertIn(("document_id", "reglement_id"), unique_indexes)
+        self.assertNotIn(("document_id",), unique_indexes)
+        self.assertNotIn(("reglement_id",), unique_indexes)
+
 
 if __name__ == "__main__":
     unittest.main()
