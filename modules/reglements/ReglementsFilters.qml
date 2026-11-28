@@ -89,7 +89,14 @@ Rectangle {
             Layout.fillWidth: true; Layout.preferredWidth: 180; Layout.minimumWidth: root.compact ? 0 : 135
             spacing: 3
             Label { text: qsTr("Statut").toUpperCase(); font.pixelSize: 10; color: Colors.textSecondary }
-            AzenzComboBox { id: status; Layout.fillWidth: true; model: [qsTr("Tous les statuts"), qsTr("Validé"), qsTr("En attente"), qsTr("Brouillon")]; currentIndex: 0 }
+            AzenzComboBox {
+                id: status
+                Layout.fillWidth: true
+                model: [qsTr("Tous les statuts"), qsTr("Brouillon"), qsTr("Validé"),
+                        qsTr("Imputé partiellement"), qsTr("Imputé totalement"),
+                        qsTr("Annulé"), qsTr("Impayé")]
+                currentIndex: 0
+            }
         }
         ColumnLayout {
             Layout.row: root.compact ? 2 : 1; Layout.column: 0
