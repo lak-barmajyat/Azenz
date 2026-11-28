@@ -384,6 +384,9 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(document.montant_paye, Decimal("60"))
             self.assertEqual(document.montant_restant, Decimal("140"))
 
+        with self.assertRaisesRegex(ValueError, "locked_payment"):
+            editor._persist({**payload, "id": created["id"], "amount": "110"})
+
         editor._persist(
             {
                 **payload,

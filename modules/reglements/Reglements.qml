@@ -14,7 +14,7 @@ ReglementsView {
     // qmllint disable unqualified
     readonly property var backend: typeof reglementsModel !== "undefined" ? reglementsModel : null
     // qmllint enable unqualified
-    readonly property var totals: backend ? backend.totals : ({total: 0, affected: 0, remaining: 0})
+    readonly property var totals: backend ? backend.totals : ({total: 0, affected: 0, remaining: 0, cancelled: 0})
 
     signal actionRequested(string action, var records)
     signal backRequested
@@ -26,6 +26,7 @@ ReglementsView {
     totalText: formatMoney(totals.total)
     affectedText: formatMoney(totals.affected)
     remainingText: formatMoney(totals.remaining)
+    cancelledText: formatMoney(totals.cancelled)
     footerText: qsTr("%1 règlements %2 affichés")
                 .arg(rows.length).arg(activeTab === 1 ? qsTr("fournisseurs") : qsTr("clients"))
 

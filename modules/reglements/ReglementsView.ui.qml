@@ -13,6 +13,7 @@ Rectangle {
     property string totalText: "0,00 MAD"
     property string affectedText: "0,00 MAD"
     property string remainingText: "0,00 MAD"
+    property string cancelledText: "0,00 MAD"
     property string footerText: ""
     property string filterError: ""
     property bool busy: false
@@ -174,6 +175,11 @@ Rectangle {
                     title: qsTr("Total règlements")
                     amountText: root.totalText
                     Layout.preferredWidth: root.width < 900 ? 136 : 168
+                }
+                FinancialTotal {
+                    title: qsTr("Montant annulé")
+                    amountText: root.cancelledText
+                    Layout.preferredWidth: root.width < 1050 ? 136 : 168
                 }
                 FinancialTotal {
                     title: qsTr("Montant affecté")

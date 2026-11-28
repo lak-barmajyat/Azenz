@@ -8,6 +8,8 @@ ReglementEditorView {
     property string category: "clients"
     property bool dirty: false
     property bool loadingFields: false
+    property bool financialFieldsLocked: false
+    property bool readOnlyPayment: false
     property var allocations: []
     // qmllint disable unqualified
     readonly property var backend: typeof reglementEditorModel !== "undefined" ? reglementEditorModel : null
@@ -27,6 +29,8 @@ ReglementEditorView {
     signal saved(int paymentId, string code)
 
     busy: backend ? backend.busy : false
+    financialLocked: financialFieldsLocked
+    paymentReadOnly: readOnlyPayment
     tierOptions: backend ? backend.tiers : []
     documentOptions: eligibleDocuments
     allocationRows: allocations
@@ -135,7 +139,10 @@ ReglementEditorView {
             root.loadingFields = true;
             root.paymentId = Number(payment.id || 0);
             root.codeField.text = payment.code || "";
-            root.codeField.readOnly = Boolean(payment.automaticCode);
+            root.financialFieldsLocked = Boolean(payment.financialLocked);
+            root.readOnlyPayment = Boolean(payment.readOnly);
+            root.codeField.readOnly = Boolean(payment.automaticCode) || root.financialFieldsLocked
+                                      || root.readOnlyPayment;
             root.tierPicker.currentIndex = root.indexForValue(root.backend.tiers, payment.tierId);
             root.dateField.value = new Date(payment.date + "T00:00:00");
             root.dateField.hasValue = true;
@@ -153,6 +160,8 @@ ReglementEditorView {
             root.errorMessage = code === "overallocated_payment" ? qsTr("Le montant affecté dépasse le montant du règlement.")
                               : code === "invalid_allocation" ? qsTr("Une affectation est invalide ou dépasse le solde du document.")
                               : code === "duplicate_code" ? qsTr("Ce code règlement existe déjà.")
+                              : code === "locked_payment" ? qsTr("Les données financières d’un règlement affecté ne peuvent plus être modifiées.")
+                              : code === "cancelled_payment" ? qsTr("Un règlement annulé est en lecture seule.")
                               : qsTr("Impossible d’enregistrer le règlement.");
         }
         function onPaymentSaved(id, code) {

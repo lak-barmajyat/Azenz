@@ -55,7 +55,10 @@ class ReglementsModelTests(unittest.TestCase):
     def test_category_filter_and_totals(self) -> None:
         self.model.applyFilters("clients", "", "", "", "", "", "", "", "")
         self.assertEqual([row["id"] for row in self.model.records], [1])
-        self.assertEqual(self.model.totals, {"total": 100.0, "affected": 100.0, "remaining": 0.0})
+        self.assertEqual(
+            self.model.totals,
+            {"total": 100.0, "affected": 100.0, "remaining": 0.0, "cancelled": 0.0},
+        )
         self.assertEqual(self.model.counts, {"clients": 1, "suppliers": 1})
 
     def test_text_mode_status_and_date_filters(self) -> None:
@@ -145,11 +148,36 @@ class ReglementsModelTests(unittest.TestCase):
 
         self.assertEqual(count, 1)
         self.assertEqual(payment.statut_reglement, DReglementsStatutReglement.ANNULE)
-        self.assertEqual(payment.montant_affecte, 0)
-        self.assertEqual(payment.montant_restant, Decimal("100"))
+        self.assertEqual(payment.montant_affecte, Decimal("60"))
+        self.assertEqual(payment.montant_restant, Decimal("40"))
         self.assertEqual(document.montant_paye, 0)
         self.assertEqual(document.montant_restant, Decimal("200"))
-        session.execute.assert_called_once()
+        session.execute.assert_not_called()
+
+    def test_cancelled_payments_are_separated_from_active_totals(self) -> None:
+        self.model.setPreviewRecords(
+            [
+                {
+                    "id": 3,
+                    "category": "clients",
+                    "code": "REG-003",
+                    "tierCode": "CL-001",
+                    "tier": "Client Atlas",
+                    "mode": "Chèque",
+                    "status": "Annulé",
+                    "statusVariant": "danger",
+                    "date": "12/11/2026",
+                    "amount": 75,
+                    "comment": "Annulé",
+                    "affected": True,
+                }
+            ]
+        )
+        self.model.applyFilters("clients", "", "", "", "", "", "", "", "")
+        self.assertEqual(
+            self.model.totals,
+            {"total": 0.0, "affected": 0.0, "remaining": 0.0, "cancelled": 75.0},
+        )
 
     def test_editor_derives_allocation_status(self) -> None:
         self.assertEqual(

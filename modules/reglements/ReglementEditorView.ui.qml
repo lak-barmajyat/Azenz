@@ -8,6 +8,8 @@ Rectangle {
     id: root
     property string errorMessage: ""
     property bool busy: false
+    property bool financialLocked: false
+    property bool paymentReadOnly: false
     property var tierOptions: []
     property var documentOptions: []
     property var allocationRows: []
@@ -55,17 +57,17 @@ Rectangle {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Code règlement"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzTextField { id: code; Layout.fillWidth: true; inputType: "documentCode" }
+                    AzenzTextField { id: code; Layout.fillWidth: true; inputType: "documentCode"; readOnly: root.financialLocked || root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Tiers"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzComboBox { id: tier; Layout.fillWidth: true; model: root.tierOptions; searchable: true }
+                    AzenzComboBox { id: tier; Layout.fillWidth: true; model: root.tierOptions; searchable: true; enabled: !root.busy && !root.financialLocked && !root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Date"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    DateInput { id: paymentDate; Layout.fillWidth: true }
+                    DateInput { id: paymentDate; Layout.fillWidth: true; readOnly: root.financialLocked || root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -74,27 +76,28 @@ Rectangle {
                         id: mode
                         Layout.fillWidth: true
                         model: [qsTr("Virement Bancaire"), qsTr("Chèque"), qsTr("Traite"), qsTr("Espèces"), qsTr("Carte Bancaire")]
+                        enabled: !root.busy && !root.financialLocked && !root.paymentReadOnly
                     }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Montant"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzTextField { id: amount; Layout.fillWidth: true; inputType: "currency" }
+                    AzenzTextField { id: amount; Layout.fillWidth: true; inputType: "currency"; readOnly: root.financialLocked || root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Statut initial"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzComboBox { id: status; Layout.fillWidth: true; model: [qsTr("Brouillon"), qsTr("Validé"), qsTr("Impayé")] }
+                    AzenzComboBox { id: status; Layout.fillWidth: true; model: [qsTr("Brouillon"), qsTr("Validé"), qsTr("Impayé")]; enabled: !root.busy && !root.financialLocked && !root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Référence de pièce"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzTextField { id: reference; Layout.fillWidth: true }
+                    AzenzTextField { id: reference; Layout.fillWidth: true; readOnly: root.paymentReadOnly }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Description"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzTextField { id: description; Layout.fillWidth: true }
+                    AzenzTextField { id: description; Layout.fillWidth: true; readOnly: root.paymentReadOnly }
                 }
             }
         }
@@ -110,10 +113,10 @@ Rectangle {
                 anchors.margins: 8
                 spacing: 8
                 Label { text: qsTr("Affecter à"); color: Colors.textSecondary }
-                AzenzComboBox { id: document; Layout.fillWidth: true; model: root.documentOptions; searchable: true }
-                AzenzTextField { id: allocationAmount; Layout.preferredWidth: 170; inputType: "currency"; placeholderText: qsTr("Montant") }
-                AzenzButton { id: addAllocation; text: qsTr("Ajouter"); iconName: "add"; size: "compact"; enabled: !root.busy && document.currentIndex >= 0 }
-                AzenzButton { id: removeAllocation; text: qsTr("Retirer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: !root.busy && allocationGrid.selectionCount > 0 }
+                AzenzComboBox { id: document; Layout.fillWidth: true; model: root.documentOptions; searchable: true; enabled: !root.busy && !root.paymentReadOnly }
+                AzenzTextField { id: allocationAmount; Layout.preferredWidth: 170; inputType: "currency"; placeholderText: qsTr("Montant"); readOnly: root.paymentReadOnly }
+                AzenzButton { id: addAllocation; text: qsTr("Ajouter"); iconName: "add"; size: "compact"; enabled: !root.busy && !root.paymentReadOnly && document.currentIndex >= 0 }
+                AzenzButton { id: removeAllocation; text: qsTr("Retirer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: !root.busy && !root.paymentReadOnly && allocationGrid.selectionCount > 0 }
             }
         }
 
@@ -150,7 +153,7 @@ Rectangle {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; enabled: !root.busy }
-            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy }
+            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy && !root.paymentReadOnly }
         }
     }
 }

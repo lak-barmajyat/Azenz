@@ -200,6 +200,11 @@ class ReglementEditorModel(QObject):
         )
         generated_code = next_code(last_code, prefix=f"REG-{date.today().year}-", width=4)
         duplicate = action == "duplicate"
+        raw_status = (
+            str(getattr(payment.statut_reglement, "value", payment.statut_reglement))
+            if payment is not None
+            else "BROUILLON"
+        )
         document_options = []
         for document in documents:
             available = document.montant_restant + existing_amounts.get(document.id, Decimal(0))
@@ -232,6 +237,9 @@ class ReglementEditorModel(QObject):
             "description": (payment.description or "") if payment is not None else "",
             "status": self._editable_status(payment) if payment is not None else "Brouillon",
             "category": category,
+            "financialLocked": raw_status in {"IMPUTE_PARTIEL", "IMPUTE_TOTAL", "ANNULE"}
+            and not duplicate,
+            "readOnly": raw_status == "ANNULE" and not duplicate,
         }
         return {
             "tiers": [
@@ -281,7 +289,13 @@ class ReglementEditorModel(QObject):
         tier = session.get(DTiers, tier_id)
         if tier is None:
             raise ValueError("invalid_tier")
-        payment = session.get(DReglements, payment_id) if payment_id else None
+        payment = (
+            session.scalar(
+                select(DReglements).where(DReglements.id == payment_id).with_for_update()
+            )
+            if payment_id
+            else None
+        )
         if payment_id and payment is None:
             raise ValueError("not_found")
         if payment is not None and payment.statut_reglement == DReglementsStatutReglement.ANNULE:
@@ -300,6 +314,18 @@ class ReglementEditorModel(QObject):
             else []
         )
         previous_by_document = {row.document_id: Decimal(row.montant_affecte) for row in previous}
+        requested_mode = self._MODE_VALUES.get(str(payload.get("mode", "")), "") or None
+        if (
+            previous
+            and payment is not None
+            and (
+                tier_id != payment.tier_id
+                or amount != payment.montant_total
+                or payment_date != payment.date_reglement.date()
+                or requested_mode != payment.mode_reglement
+            )
+        ):
+            raise ValueError("locked_payment")
         allocations = payload.get("allocations") or []
         allocation_by_document: dict[int, Decimal] = {}
         for allocation in allocations:
@@ -371,7 +397,7 @@ class ReglementEditorModel(QObject):
         payment.date_reglement = datetime.combine(payment_date, datetime.min.time())
         payment.description = str(payload.get("description", "")).strip() or None
         payment.reference_piece = str(payload.get("reference", "")).strip() or None
-        payment.mode_reglement = self._MODE_VALUES.get(str(payload.get("mode", "")), "") or None
+        payment.mode_reglement = requested_mode
         payment.sens_reglement = (
             DReglementsSensReglement.SORTIE
             if getattr(tier.type_tiers, "value", tier.type_tiers) == "FOURNISSEUR"

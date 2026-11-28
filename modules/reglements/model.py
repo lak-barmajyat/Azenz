@@ -9,7 +9,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -72,7 +72,7 @@ class ReglementsModel(QObject):
         self._operation = ""
         self._source: list[dict[str, Any]] = []
         self._records: list[dict[str, Any]] = []
-        self._totals = {"total": 0.0, "affected": 0.0, "remaining": 0.0}
+        self._totals = {"total": 0.0, "affected": 0.0, "remaining": 0.0, "cancelled": 0.0}
         self._counts = {"clients": 0, "suppliers": 0}
         self._filters: dict[str, Any] = {"category": "clients"}
 
@@ -271,10 +271,13 @@ class ReglementsModel(QObject):
             }
             for row in rows
         ]
+        active_rows = [row for row in rows if row["status"] != "Annulé"]
+        cancelled_rows = [row for row in rows if row["status"] == "Annulé"]
         self._totals = {
-            "total": float(sum((row["amount"] for row in rows), Decimal(0))),
-            "affected": float(sum((row["affectedAmount"] for row in rows), Decimal(0))),
-            "remaining": float(sum((row["remainingAmount"] for row in rows), Decimal(0))),
+            "total": float(sum((row["amount"] for row in active_rows), Decimal(0))),
+            "affected": float(sum((row["affectedAmount"] for row in active_rows), Decimal(0))),
+            "remaining": float(sum((row["remainingAmount"] for row in active_rows), Decimal(0))),
+            "cancelled": float(sum((row["amount"] for row in cancelled_rows), Decimal(0))),
         }
         self._counts = {
             "clients": sum(row["category"] == "clients" for row in self._source),
@@ -418,13 +421,7 @@ class ReglementsModel(QObject):
             document.montant_paye -= amount
             document.montant_restant = document.montant_net_ttc - document.montant_paye
 
-        if allocations:
-            session.execute(
-                delete(DDocumentReglements).where(DDocumentReglements.reglement_id.in_(payment_ids))
-            )
         for payment in payments:
-            payment.montant_affecte = Decimal(0)
-            payment.montant_restant = payment.montant_total
             payment.statut_reglement = DReglementsStatutReglement.ANNULE
         return len(payments)
 
