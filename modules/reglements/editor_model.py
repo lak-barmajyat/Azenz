@@ -237,8 +237,7 @@ class ReglementEditorModel(QObject):
             "description": (payment.description or "") if payment is not None else "",
             "status": self._editable_status(payment) if payment is not None else "Brouillon",
             "category": category,
-            "financialLocked": raw_status in {"IMPUTE_PARTIEL", "IMPUTE_TOTAL", "ANNULE"}
-            and not duplicate,
+            "financialLocked": raw_status != "BROUILLON" and not duplicate,
             "readOnly": raw_status == "ANNULE" and not duplicate,
         }
         return {
@@ -315,9 +314,14 @@ class ReglementEditorModel(QObject):
         )
         previous_by_document = {row.document_id: Decimal(row.montant_affecte) for row in previous}
         requested_mode = self._MODE_VALUES.get(str(payload.get("mode", "")), "") or None
+        existing_status = (
+            str(getattr(payment.statut_reglement, "value", payment.statut_reglement))
+            if payment is not None
+            else ""
+        )
         if (
-            previous
-            and payment is not None
+            payment is not None
+            and existing_status != "BROUILLON"
             and (
                 tier_id != payment.tier_id
                 or amount != payment.montant_total
