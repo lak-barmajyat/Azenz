@@ -18,6 +18,7 @@ from database.models.d_reglements import (
     DReglementsStatutReglement,
 )
 from database.models.d_tiers import DTiers
+from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from services.code_generation import next_code
 from services.logger import get_logger
@@ -155,8 +156,14 @@ class ReglementEditorModel(QObject):
                     DDocumentReglements.document_id,
                     DDocumentReglements.montant_affecte,
                     DDocuments.code_document,
+                    DDocuments.date_document,
+                    DDocuments.montant_net_ttc,
+                    DDocuments.montant_paye,
+                    DDocuments.montant_restant,
+                    PTypesDocuments.nom_type_document,
                 )
                 .join(DDocuments, DDocumentReglements.document_id == DDocuments.id)
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
                 .where(DDocumentReglements.reglement_id == payment_id)
             ).all()
         )
@@ -170,10 +177,19 @@ class ReglementEditorModel(QObject):
                     DDocuments.id,
                     DDocuments.tier_id,
                     DDocuments.code_document,
+                    DDocuments.date_document,
+                    DDocuments.montant_net_ttc,
+                    DDocuments.montant_paye,
                     DDocuments.montant_restant,
+                    PTypesDocuments.nom_type_document,
                 )
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
                 .where(
                     DDocuments.supprime == 0,
+                    DDocuments.status != "ANNULE",
+                    PTypesDocuments.actif == 1,
+                    PTypesDocuments.impacte_reglement == 1,
+                    PTypesDocuments.domaine == ("ACHAT" if tier_type == "FOURNISSEUR" else "VENTE"),
                     or_(DDocuments.montant_restant > 0, DDocuments.id.in_(allocated_ids)),
                 )
                 .order_by(DDocuments.date_document.desc())
@@ -194,6 +210,10 @@ class ReglementEditorModel(QObject):
                     "tierId": document.tier_id,
                     "remaining": float(available),
                     "code": document.code_document,
+                    "type": document.nom_type_document,
+                    "date": document.date_document.strftime("%d/%m/%Y"),
+                    "total": float(document.montant_net_ttc),
+                    "paid": float(document.montant_paye),
                 }
             )
         payment_data = {
@@ -227,6 +247,11 @@ class ReglementEditorModel(QObject):
                     "id": row.document_id,
                     "documentId": row.document_id,
                     "documentCode": row.code_document,
+                    "documentType": row.nom_type_document,
+                    "date": row.date_document.strftime("%d/%m/%Y"),
+                    "total": float(row.montant_net_ttc),
+                    "paid": float(row.montant_paye),
+                    "remaining": float(row.montant_restant),
                     "amount": float(row.montant_affecte),
                 }
                 for row in existing_allocations
@@ -288,11 +313,23 @@ class ReglementEditorModel(QObject):
             raise ValueError("overallocated_payment")
 
         document_ids = sorted(set(previous_by_document) | set(allocation_by_document))
+        expected_domain = (
+            "ACHAT"
+            if getattr(tier.type_tiers, "value", tier.type_tiers) == "FOURNISSEUR"
+            else "VENTE"
+        )
         documents = {
             document.id: document
             for document in session.scalars(
                 select(DDocuments)
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
                 .where(DDocuments.id.in_(document_ids), DDocuments.supprime == 0)
+                .where(
+                    DDocuments.status != "ANNULE",
+                    PTypesDocuments.actif == 1,
+                    PTypesDocuments.impacte_reglement == 1,
+                    PTypesDocuments.domaine == expected_domain,
+                )
                 .order_by(DDocuments.id)
                 .with_for_update()
             )

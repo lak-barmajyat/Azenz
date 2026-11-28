@@ -17,6 +17,11 @@ ReglementEditorView {
         return Number(option.tierId) === root.selectedTierId
                && !root.allocations.some(function(row) { return row.documentId === option.value; });
     }) : []
+    readonly property real paymentAmount: numberValue(amountField.text)
+    readonly property real allocatedAmount: allocations.reduce(function(sum, row) {
+        return sum + Number(row.amount || 0);
+    }, 0)
+    readonly property real unallocatedAmount: Math.max(0, paymentAmount - allocatedAmount)
 
     signal backRequested
     signal saved(int paymentId, string code)
@@ -25,6 +30,9 @@ ReglementEditorView {
     tierOptions: backend ? backend.tiers : []
     documentOptions: eligibleDocuments
     allocationRows: allocations
+    paymentTotalText: formatMoney(paymentAmount)
+    allocatedTotalText: formatMoney(allocatedAmount)
+    unallocatedTotalText: formatMoney(unallocatedAmount)
     function openPayment(action, id, paymentCategory) {
         editorAction = action;
         paymentId = id;
@@ -50,7 +58,12 @@ ReglementEditorView {
     }
 
     function numberValue(value) {
-        return Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+        var parsed = Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+        return isFinite(parsed) ? parsed : 0;
+    }
+
+    function formatMoney(value) {
+        return Number(value || 0).toLocaleString(Qt.locale("fr_MA"), "f", 2) + " MAD";
     }
 
     function fillMaximumAllocation(index) {
@@ -60,10 +73,7 @@ ReglementEditorView {
             return;
         }
         var paymentAmount = numberValue(amountField.text);
-        var allocatedAmount = allocations.reduce(function(sum, row) {
-            return sum + Number(row.amount || 0);
-        }, 0);
-        var paymentRemaining = Math.max(0, paymentAmount - allocatedAmount);
+        var paymentRemaining = Math.max(0, paymentAmount - root.allocatedAmount);
         var maximum = Math.min(Number(option.remaining || 0), paymentRemaining);
         allocationAmountField.text = maximum > 0
                 ? maximum.toLocaleString(Qt.locale("fr_FR"), "f", 2) : "";
@@ -81,7 +91,17 @@ ReglementEditorView {
             errorMessage = qsTr("Le montant dépasse le solde restant du document.");
             return;
         }
-        allocations = allocations.concat([{id: option.value, documentId: option.value, documentCode: option.code, amount: value}]);
+        allocations = allocations.concat([{
+            id: option.value,
+            documentId: option.value,
+            documentCode: option.code,
+            documentType: option.type,
+            date: option.date,
+            total: option.total,
+            paid: option.paid,
+            remaining: option.remaining,
+            amount: value
+        }]);
         allocationAmountField.text = "";
         documentPicker.currentIndex = -1;
         errorMessage = "";

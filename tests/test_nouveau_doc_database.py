@@ -82,6 +82,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                     nom_type_document="Facture",
                     domaine="VENTE",
                     sens_stock="AUCUN",
+                    impacte_reglement=1,
                     actif=1,
                 )
             )

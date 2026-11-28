@@ -11,6 +11,9 @@ Rectangle {
     property var tierOptions: []
     property var documentOptions: []
     property var allocationRows: []
+    property string paymentTotalText: "0,00 MAD"
+    property string allocatedTotalText: "0,00 MAD"
+    property string unallocatedTotalText: "0,00 MAD"
     property alias codeField: code
     property alias tierPicker: tier
     property alias dateField: paymentDate
@@ -121,10 +124,24 @@ Rectangle {
             Layout.minimumHeight: 180
             rows: root.allocationRows
             columns: [
-                {key: "documentCode", title: qsTr("DOCUMENT"), width: Math.max(300, allocationGrid.width - 220)},
-                {key: "amount", title: qsTr("MONTANT AFFECTÉ"), type: "currency", suffix: "MAD", alignment: "right", width: 200}
+                {key: "documentCode", title: qsTr("DOCUMENT"), type: "code", width: 135},
+                {key: "documentType", title: qsTr("TYPE"), width: 140},
+                {key: "date", title: qsTr("DATE"), type: "date", alignment: "center", width: 105},
+                {key: "total", title: qsTr("TOTAL TTC"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
+                {key: "paid", title: qsTr("DÉJÀ PAYÉ"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
+                {key: "remaining", title: qsTr("RESTE DOC"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
+                {key: "amount", title: qsTr("AFFECTÉ"), type: "currency", suffix: "MAD", alignment: "right", width: Math.max(125, allocationGrid.width - 855)}
             ]
             footerSummary: qsTr("%1 affectation(s)").arg(root.allocationRows.length)
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            FinancialTotal { title: qsTr("Montant règlement"); amountText: root.paymentTotalText; Layout.preferredWidth: 180 }
+            FinancialTotal { title: qsTr("Montant affecté"); amountText: root.allocatedTotalText; Layout.preferredWidth: 180 }
+            FinancialTotal { title: qsTr("Montant non affecté"); amountText: root.unallocatedTotalText; emphasized: true; Layout.preferredWidth: 190 }
+            Item { Layout.fillWidth: true }
         }
 
         Label { text: root.errorMessage; visible: text !== ""; color: Colors.danger; Layout.fillWidth: true }
