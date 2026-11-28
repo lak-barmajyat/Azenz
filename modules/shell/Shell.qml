@@ -18,6 +18,9 @@ ShellView {
     documentPageTitle: documentAction === "edit" ? qsTr("Modifier le document")
                        : documentAction === "duplicate" ? qsTr("Dupliquer le document")
                        : qsTr("Nouveau document")
+    paymentPageTitle: paymentAction === "edit" ? qsTr("Modifier le règlement")
+                      : paymentAction === "duplicate" ? qsTr("Dupliquer le règlement")
+                      : qsTr("Nouveau règlement")
     readonly property var sales: root.currentPage === "sales" && pageLoader.status === Loader.Ready
                                  ? pageLoader.item : null
     readonly property var purchases: root.currentPage === "purchases"

@@ -6,7 +6,6 @@ import "../../qml/theme"
 
 Rectangle {
     id: root
-    property string pageTitle: qsTr("Nouveau règlement")
     property string errorMessage: ""
     property bool busy: false
     property var tierOptions: []
@@ -36,8 +35,6 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 12
         spacing: 9
-
-        Label { text: root.pageTitle; font.pixelSize: 20; font.weight: Font.Bold; color: Colors.navy }
 
         Rectangle {
             Layout.fillWidth: true

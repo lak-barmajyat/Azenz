@@ -25,10 +25,6 @@ ReglementEditorView {
     tierOptions: backend ? backend.tiers : []
     documentOptions: eligibleDocuments
     allocationRows: allocations
-    pageTitle: editorAction === "edit" ? qsTr("Modifier le règlement")
-               : editorAction === "duplicate" ? qsTr("Dupliquer le règlement")
-               : qsTr("Nouveau règlement")
-
     function openPayment(action, id, paymentCategory) {
         editorAction = action;
         paymentId = id;
