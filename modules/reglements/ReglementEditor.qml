@@ -37,6 +37,9 @@ ReglementEditorView {
     paymentTotalText: formatMoney(paymentAmount)
     allocatedTotalText: formatMoney(allocatedAmount)
     unallocatedTotalText: formatMoney(unallocatedAmount)
+    allocationWarning: allocatedAmount > 0 && unallocatedAmount > 0
+                       ? qsTr("Ce règlement est partiellement affecté : %1 reste disponible.").arg(formatMoney(unallocatedAmount))
+                       : ""
     function openPayment(action, id, paymentCategory) {
         editorAction = action;
         paymentId = id;
@@ -93,6 +96,10 @@ ReglementEditorView {
         }
         if (value > Number(option.remaining)) {
             errorMessage = qsTr("Le montant dépasse le solde restant du document.");
+            return;
+        }
+        if (value > unallocatedAmount) {
+            errorMessage = qsTr("Le montant dépasse le solde disponible du règlement.");
             return;
         }
         allocations = allocations.concat([{

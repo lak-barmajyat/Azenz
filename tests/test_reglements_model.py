@@ -105,6 +105,22 @@ class ReglementsModelTests(unittest.TestCase):
             "remainingAmount": Decimal("400"),
             "reference": "VIR-42",
             "comment": "Règlement de la facture FA-001",
+            "allocations": [
+                {
+                    "documentCode": "FA-001",
+                    "documentType": "Facture",
+                    "date": "2026-11-20",
+                    "documentTotal": Decimal("1200"),
+                    "amount": Decimal("600"),
+                },
+                {
+                    "documentCode": "FA-002",
+                    "documentType": "Facture",
+                    "date": "2026-11-22",
+                    "documentTotal": Decimal("500"),
+                    "amount": Decimal("400"),
+                },
+            ],
         }
         with tempfile.TemporaryDirectory() as directory:
             path = render_payments(Path(directory) / "reglement.pdf", [payment])

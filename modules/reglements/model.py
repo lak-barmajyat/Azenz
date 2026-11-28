@@ -17,6 +17,7 @@ from database.models.d_document_reglements import DDocumentReglements
 from database.models.d_documents import DDocuments
 from database.models.d_reglements import DReglements, DReglementsStatutReglement
 from database.models.d_tiers import DTiers
+from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.reglements.printing import render_payments
 from services.logger import get_logger
@@ -185,6 +186,7 @@ class ReglementsModel(QObject):
             ("amount", "Montant total"),
             ("affectedAmount", "Montant affecté"),
             ("remainingAmount", "Montant restant"),
+            ("documents", "Documents affectés"),
             ("reference", "Référence"),
             ("comment", "Description"),
         )
@@ -334,6 +336,21 @@ class ReglementsModel(QObject):
             .where(DTiers.type_tiers.in_(("CLIENT", "FOURNISSEUR")))
             .order_by(DReglements.date_reglement.desc(), DReglements.id.desc())
         ).all()
+        payment_ids = [row.id for row in rows]
+        document_rows = session.execute(
+            select(
+                DDocumentReglements.reglement_id,
+                DDocuments.code_document,
+            )
+            .join(DDocuments, DDocumentReglements.document_id == DDocuments.id)
+            .where(DDocumentReglements.reglement_id.in_(payment_ids))
+            .order_by(DDocumentReglements.reglement_id, DDocuments.code_document)
+        ).all()
+        documents_by_payment: dict[int, list[str]] = {}
+        for document_row in document_rows:
+            documents_by_payment.setdefault(int(document_row.reglement_id), []).append(
+                document_row.code_document
+            )
         records: list[dict[str, Any]] = []
         for row in rows:
             raw_mode = (row.mode_reglement or "").strip().upper()
@@ -360,6 +377,8 @@ class ReglementsModel(QObject):
                     "comment": row.description or "",
                     "reference": row.reference_piece or "",
                     "direction": getattr(row.sens_reglement, "value", row.sens_reglement),
+                    "documents": ", ".join(documents_by_payment.get(int(row.id), [])),
+                    "allocationCount": len(documents_by_payment.get(int(row.id), [])),
                 }
             )
         return records
@@ -455,6 +474,31 @@ class ReglementsModel(QObject):
             .where(DReglements.id.in_(payment_ids))
             .order_by(DReglements.date_reglement, DReglements.id)
         ).all()
+        allocation_rows = session.execute(
+            select(
+                DDocumentReglements.reglement_id,
+                DDocumentReglements.montant_affecte,
+                DDocuments.code_document,
+                DDocuments.date_document,
+                DDocuments.montant_net_ttc,
+                PTypesDocuments.nom_type_document,
+            )
+            .join(DDocuments, DDocumentReglements.document_id == DDocuments.id)
+            .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
+            .where(DDocumentReglements.reglement_id.in_(payment_ids))
+            .order_by(DDocumentReglements.reglement_id, DDocuments.date_document)
+        ).all()
+        allocations_by_payment: dict[int, list[dict[str, Any]]] = {}
+        for allocation in allocation_rows:
+            allocations_by_payment.setdefault(int(allocation.reglement_id), []).append(
+                {
+                    "documentCode": allocation.code_document,
+                    "documentType": allocation.nom_type_document,
+                    "date": allocation.date_document,
+                    "documentTotal": allocation.montant_net_ttc,
+                    "amount": allocation.montant_affecte,
+                }
+            )
         return [
             {
                 "code": payment.code_reglement,
@@ -473,6 +517,7 @@ class ReglementsModel(QObject):
                 "remainingAmount": payment.montant_restant,
                 "reference": payment.reference_piece or "",
                 "comment": payment.description or "",
+                "allocations": allocations_by_payment.get(int(payment.id), []),
             }
             for payment, tier in rows
         ]

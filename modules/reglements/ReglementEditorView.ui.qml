@@ -16,6 +16,7 @@ Rectangle {
     property string paymentTotalText: "0,00 MAD"
     property string allocatedTotalText: "0,00 MAD"
     property string unallocatedTotalText: "0,00 MAD"
+    property string allocationWarning: ""
     property alias codeField: code
     property alias tierPicker: tier
     property alias dateField: paymentDate
@@ -145,6 +146,14 @@ Rectangle {
             FinancialTotal { title: qsTr("Montant affecté"); amountText: root.allocatedTotalText; Layout.preferredWidth: 180 }
             FinancialTotal { title: qsTr("Montant non affecté"); amountText: root.unallocatedTotalText; emphasized: true; Layout.preferredWidth: 190 }
             Item { Layout.fillWidth: true }
+        }
+
+        Label {
+            text: root.allocationWarning
+            visible: text !== ""
+            color: Colors.warning
+            font.weight: Font.DemiBold
+            Layout.fillWidth: true
         }
 
         Label { text: root.errorMessage; visible: text !== ""; color: Colors.danger; Layout.fillWidth: true }

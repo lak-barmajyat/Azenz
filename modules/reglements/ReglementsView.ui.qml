@@ -147,7 +147,8 @@ Rectangle {
                 {key: "date", title: qsTr("Date"), width: 145, fill: 1.2, inputType: "date", alignment: "center"},
                 {key: "amount", title: qsTr("Montant (MAD)"), width: 130, fill: 1.2, editable: true, inputType: "currency",
                  decimals: 2, suffix: "MAD", inputSuffix: "", alignment: "right", placeholder: qsTr("0,00")},
-                {key: "comment", title: qsTr("Commentaire"), width: 180, fill: 1,
+                {key: "documents", title: qsTr("Documents affectés"), width: 180, fill: 1.4, editable: false},
+                {key: "comment", title: qsTr("Commentaire"), width: 160, fill: 1,
                  editable: true, placeholder: qsTr("Commentaire...")}
             ]
         }

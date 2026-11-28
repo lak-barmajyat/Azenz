@@ -7,7 +7,7 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -73,6 +73,14 @@ def render_payments(destination: Path, payments: list[dict[str, Any]]) -> Path:
         "PaymentLabel", parent=normal, fontName="Helvetica-Bold", textColor=MUTED
     )
     amount = ParagraphStyle("PaymentAmount", parent=normal, alignment=TA_RIGHT)
+    header = ParagraphStyle(
+        "PaymentHeader",
+        parent=normal,
+        fontName="Helvetica-Bold",
+        textColor=colors.white,
+        alignment=TA_CENTER,
+        fontSize=8,
+    )
     story: list[Any] = []
     for index, payment in enumerate(payments):
         if index:
@@ -103,6 +111,52 @@ def render_payments(destination: Path, payments: list[dict[str, Any]]) -> Path:
             )
         )
         story.append(table)
+        story.append(Spacer(1, 6 * mm))
+        story.append(Paragraph("Documents affectés", label))
+        allocations = payment.get("allocations", [])
+        if allocations:
+            allocation_data = [
+                [
+                    Paragraph("Document", header),
+                    Paragraph("Type", header),
+                    Paragraph("Date", header),
+                    Paragraph("Total TTC", header),
+                    Paragraph("Affecté", header),
+                ]
+            ]
+            allocation_data.extend(
+                [
+                    Paragraph(_text(allocation["documentCode"]), normal),
+                    Paragraph(_text(allocation["documentType"]), normal),
+                    Paragraph(_date(allocation["date"]), normal),
+                    Paragraph(_money(allocation["documentTotal"]), amount),
+                    Paragraph(_money(allocation["amount"]), amount),
+                ]
+                for allocation in allocations
+            )
+            allocation_table = Table(
+                allocation_data,
+                colWidths=[32 * mm, 48 * mm, 27 * mm, 34 * mm, 34 * mm],
+                repeatRows=1,
+            )
+            allocation_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+                        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#D5DCE2")),
+                        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#D5DCE2")),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ]
+                )
+            )
+            story.append(Spacer(1, 2 * mm))
+            story.append(allocation_table)
+        else:
+            story.append(Paragraph("Aucun document affecté.", normal))
         story.append(Spacer(1, 6 * mm))
         totals = Table(
             [
