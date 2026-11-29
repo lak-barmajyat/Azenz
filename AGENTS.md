@@ -16,6 +16,7 @@ Azenz is a desktop ERP application built with:
 - Run `make check` after any edit.
 - Never modify database schemas without following migration rules.
 - Never commit or push unless explicitly requested.
+- Always use Conventional Commits for commit messages (for example, `feat(ui): add stock entry table`).
 
 ### Role and Scope Boundaries
 - Infer the agent's role from the user's prompt and the task context when it is clear; do not ask the user to restate an obvious role.
