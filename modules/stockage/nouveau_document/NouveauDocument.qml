@@ -6,7 +6,6 @@ NouveauDocumentView {
     property var sourceRows: []
     property var articles: []
     property bool previewMode: false
-    property int editingId: -1
     property int nextId: 1
     property string documentMode: "new"
     property int editingDocumentId: 0
@@ -14,6 +13,8 @@ NouveauDocumentView {
     property bool documentReady: false
     property bool baselinePending: false
     property string savedDraftState: ""
+    property string requestedSearchField: ""
+    property string requestedSearchQuery: ""
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocumentModel !== "undefined" ? nouveauDocumentModel : null
     // qmllint enable unqualified
@@ -23,27 +24,31 @@ NouveauDocumentView {
 
     rows: sourceRows
     busy: backend ? backend.busy : false
+    searchBusy: backend ? backend.busy : false
     documentTypes: backend ? backend.documentTypes : [
-        { text: qsTr("Entrée de stock"), value: "ENTREE" },
-        { text: qsTr("Sortie de stock"), value: "SORTIE" },
-        { text: qsTr("Ajustement"), value: "AJUSTEMENT" },
-        { text: qsTr("Inventaire"), value: "INVENTAIRE" }
+        {text: qsTr("Entrée de stock"), value: "ENTREE", movementType: "ENTREE"},
+        {text: qsTr("Sortie de stock"), value: "SORTIE", movementType: "SORTIE"},
+        {text: qsTr("Ajustement"), value: "AJUSTEMENT", movementType: "AJUSTEMENT"},
+        {text: qsTr("Inventaire"), value: "INVENTAIRE", movementType: "INVENTAIRE"}
     ]
     onSourceRowsChanged: {
         rows = sourceRows;
-        nextId = sourceRows.reduce(function (maximum, row) { return Math.max(maximum, Number(row.id) || 0); }, 0) + 1;
+        nextId = sourceRows.reduce(function (maximum, row) {
+            return Math.max(maximum, Number(row.id) || 0);
+        }, 0) + 1;
     }
-    columns: [
-        { key: "reference", title: qsTr("RÉF"), type: "code", width: 155 },
-        { key: "description", title: qsTr("DÉSIGNATION"), width: Math.max(260, grid.width * 0.35) },
-        { key: "quantity", title: qsTr("QTÉ"), alignment: "right", width: 120 },
-        { key: "comment", title: qsTr("COMMENTAIRE"), width: Math.max(240, grid.width * 0.32) }
-    ]
+    canAddLine: validLine(grid.draft)
+    canUpdateLine: validLine(grid.editDraft)
 
     function draft() {
-        return { code: codeField.text, type: typeField.currentValue || "",
+        return {
+            code: codeField.text,
+            type: typeField.currentValue || "",
             date: dateField.hasValue ? Qt.formatDate(dateField.value, "yyyy-MM-dd") : "",
-            status: qsTr("Brouillon"), comment: commentField.text, lines: rows.slice() };
+            status: qsTr("Brouillon"),
+            comment: commentField.text,
+            lines: rows.slice()
+        };
     }
     function draftState() {
         return JSON.stringify(draft());
@@ -57,7 +62,7 @@ NouveauDocumentView {
             return true;
         if (savedDraftState === "")
             return rows.length > 0 || commentField.text.trim() !== "";
-        return savedDraftState !== "" && draftState() !== savedDraftState;
+        return draftState() !== savedDraftState;
     }
     function requestBack() {
         if (hasUnsavedChanges()) {
@@ -77,72 +82,69 @@ NouveauDocumentView {
                 documentRequested("new", draft());
         }
     }
+    function selectedMovementType() {
+        var selectedType = typeField.currentIndex >= 0
+                ? documentTypes[typeField.currentIndex] : null;
+        return selectedType ? selectedType.movementType : "";
+    }
+    function validLine(values) {
+        var quantity = Number(String(values.quantity ?? "").replace(",", "."));
+        var finalCount = ["AJUSTEMENT", "INVENTAIRE"].indexOf(selectedMovementType()) >= 0;
+        return Number(values.articleId || 0) > 0
+                && String(values.reference || "").trim() !== ""
+                && String(values.description || "").trim() !== ""
+                && isFinite(quantity) && quantity >= 0 && (finalCount || quantity > 0);
+    }
     function clearLine() {
-        refField.text = "";
-        designationField.text = "";
-        quantityField.text = "";
-        lineCommentField.text = "";
-        editingId = -1;
+        grid.clearDraft();
+        grid.finishEdit();
         grid.selectedIds = [];
         formError = "";
-        refField.forceActiveFocus();
     }
-    function saveLine() {
-        var value = Number(quantityField.text.replace(",", "."));
-        var selectedType = typeField.currentIndex >= 0 ? documentTypes[typeField.currentIndex] : null;
-        var finalCount = selectedType && ["AJUSTEMENT", "INVENTAIRE"].indexOf(selectedType.movementType) >= 0;
-        if (!refField.text.trim() || !designationField.text.trim() || !isFinite(value)
-                || value < 0 || (!finalCount && value === 0)) {
+    function saveLine(values, record, suggestion) {
+        var merged = Object.assign({}, record || {}, values || {}, suggestion || {});
+        if (!validLine(merged)) {
+            var finalCount = ["AJUSTEMENT", "INVENTAIRE"].indexOf(selectedMovementType()) >= 0;
             formError = finalCount
-                    ? qsTr("Saisissez un article et une quantité nulle ou positive.")
-                    : qsTr("Saisissez un article et une quantité positive.");
+                    ? qsTr("Sélectionnez un article et saisissez une quantité nulle ou positive.")
+                    : qsTr("Sélectionnez un article et saisissez une quantité positive.");
             return;
         }
+        var value = Number(String(merged.quantity).replace(",", "."));
         var result = rows.slice();
-        var suggestion = articleSuggestions.find(function (article) {
-            return article.reference === refField.text.trim();
-        });
-        var existing = result.find(function (row) { return row.id === editingId; });
-        var articleId = suggestion ? suggestion.articleId : existing ? existing.articleId : 0;
-        if (!articleId) {
-            formError = qsTr("Sélectionnez un article dans les résultats de recherche.");
-            return;
-        }
-        var line = { id: editingId >= 0 ? editingId : nextId++, articleId: articleId,
-            lineId: existing ? existing.lineId : null, reference: refField.text.trim(),
-            description: designationField.text.trim(), quantity: value.toFixed(2).replace(".", ","), comment: lineCommentField.text.trim() };
-        var index = result.findIndex(function (row) { return row.id === editingId; });
+        var line = {
+            id: record ? record.id : nextId++,
+            lineId: record ? record.lineId || null : null,
+            articleId: Number(merged.articleId),
+            reference: String(merged.reference).trim(),
+            description: String(merged.description).trim(),
+            quantity: value.toFixed(2).replace(".", ","),
+            comment: String(merged.comment || "").trim()
+        };
+        var index = record ? result.findIndex(function (row) { return row.id === record.id; }) : -1;
         if (index >= 0)
             result[index] = line;
         else
             result.push(line);
         rows = result;
-        clearLine();
-    }
-    function loadLine(record) {
-        editingId = record.id;
-        refField.text = record.reference;
-        designationField.text = record.description;
-        quantityField.text = String(record.quantity);
-        lineCommentField.text = record.comment || "";
-        refField.forceActiveFocus();
-    }
-    function chooseArticle(article) {
-        refField.text = article.reference || "";
-        designationField.text = article.description || "";
-        articleSuggestions = [article];
-        quantityField.forceActiveFocus();
+        formError = "";
+        if (record)
+            grid.finishEdit();
     }
     function searchArticles(key, query) {
+        requestedSearchField = key;
+        requestedSearchQuery = query;
         if (previewMode) {
             var needle = query.toLowerCase();
-            articleSuggestions = articles.filter(function (article) {
+            var matches = articles.filter(function (article) {
                 return String(article[key] || "").toLowerCase().indexOf(needle) >= 0;
             }).slice(0, 8);
-        } else if (backend)
+            articleSearchResults = {field: key, query: query, items: matches};
+        } else if (backend) {
             backend.searchArticles(key, query);
-        else
+        } else {
             articleSearchRequested(key, query);
+        }
     }
     function openDocument(action, documentId) {
         documentMode = action === "duplicate" ? "duplicate" : action === "edit" ? "edit" : "new";
@@ -155,10 +157,11 @@ NouveauDocumentView {
         typeField.currentIndex = -1;
         commentField.text = "";
         rows = [];
+        nextId = 1;
+        articleSearchResults = {field: "", query: "", items: []};
         clearLine();
-        if (backend) {
+        if (backend)
             backend.loadLookups();
-        }
     }
     function typeIndex(code) {
         for (var index = 0; index < documentTypes.length; ++index)
@@ -166,22 +169,22 @@ NouveauDocumentView {
                 return index;
         return -1;
     }
-    Component.onCompleted: Qt.callLater(function () { if (documentMode === "new") root.openDocument("new", 0); })
-    Connections { target: root.refField; function onSearchRequested(key, query) { root.searchArticles(key, query); } function onSuggestionSelected(article) { root.chooseArticle(article); } function onSubmitRequested() { root.saveLine(); } }
-    Connections { target: root.designationField; function onSearchRequested(key, query) { root.searchArticles(key, query); } function onSuggestionSelected(article) { root.chooseArticle(article); } function onSubmitRequested() { root.saveLine(); } }
-    Connections { target: root.quantityField; function onAccepted() { root.saveLine(); } }
-    Connections { target: root.lineCommentField; function onAccepted() { root.saveLine(); } }
-    Connections { target: root.saveButton; function onClicked() { root.saveLine(); } }
-    Connections { target: root.cancelButton; function onClicked() { root.clearLine(); } }
+
+    Component.onCompleted: Qt.callLater(function () {
+        if (documentMode === "new")
+            root.openDocument("new", 0);
+    })
     Connections {
-        target: root.deleteButton
-        function onClicked() {
-            var ids = root.grid.selectedIds;
-            root.rows = root.rows.filter(function (row) { return ids.indexOf(row.id) < 0; });
-            root.clearLine();
+        target: root.grid
+        function onSearchRequested(key, query) { root.searchArticles(key, query); }
+        function onAddRequested(values, suggestion) { root.saveLine(values, null, suggestion); }
+        function onUpdateRequested(record, values, suggestion) {
+            root.saveLine(values, record, suggestion);
+        }
+        function onRemoveRequested(record) {
+            root.rows = root.rows.filter(function (row) { return row.id !== record.id; });
         }
     }
-    Connections { target: root.grid; function onRowActivated(record) { root.loadLine(record); } }
     Connections {
         target: root.validateButton
         function onClicked() {
@@ -192,12 +195,7 @@ NouveauDocumentView {
         }
     }
     Connections { target: root.backButton; function onClicked() { root.requestBack(); } }
-    Connections {
-        target: root.newButton
-        function onClicked() {
-            root.requestNew();
-        }
-    }
+    Connections { target: root.newButton; function onClicked() { root.requestNew(); } }
     Connections {
         target: root.backend
         function onLookupsChanged() {
@@ -209,7 +207,13 @@ NouveauDocumentView {
             if (root.sourceDocumentId > 0)
                 root.backend.loadDocument(root.sourceDocumentId, root.documentMode === "duplicate");
         }
-        function onArticleSearchChanged() { root.articleSuggestions = root.backend.articleSearchResults; }
+        function onArticleSearchChanged() {
+            root.articleSearchResults = {
+                field: root.requestedSearchField,
+                query: root.requestedSearchQuery,
+                items: root.backend.articleSearchResults
+            };
+        }
         function onDocumentLoaded(document) {
             root.editingDocumentId = root.documentMode === "edit" ? document.id : 0;
             root.commentField.text = document.comment;
@@ -239,8 +243,9 @@ NouveauDocumentView {
             root.backRequested();
         }
         function onValidationFailed(code) {
-            root.formError = code === "negative_stock" ? qsTr("Cette opération rendrait le stock négatif.")
-                           : qsTr("Vérifiez le type, la date et les lignes du document.");
+            root.formError = code === "negative_stock"
+                    ? qsTr("Cette opération rendrait le stock négatif.")
+                    : qsTr("Vérifiez le type, la date et les lignes du document.");
         }
         function onLoadFailed(code) {
             root.formError = code === "invalid_document"
@@ -248,9 +253,10 @@ NouveauDocumentView {
                     : qsTr("Impossible de charger les données du document.");
         }
         function onSaveFailed(code) {
-            root.formError = code === "negative_stock" ? qsTr("Cette opération rendrait le stock négatif.")
-                           : code === "duplicate_code" ? qsTr("Ce code document existe déjà.")
-                           : qsTr("Impossible d’enregistrer le document.");
+            root.formError = code === "negative_stock"
+                    ? qsTr("Cette opération rendrait le stock négatif.")
+                    : code === "duplicate_code" ? qsTr("Ce code document existe déjà.")
+                    : qsTr("Impossible d’enregistrer le document.");
         }
     }
     Connections {
