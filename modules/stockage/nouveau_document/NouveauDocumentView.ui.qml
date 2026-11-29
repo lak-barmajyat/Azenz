@@ -19,7 +19,10 @@ Rectangle {
          editable: true, placeholder: qsTr("Lot, emplacement...")}
     ]
     property var articleSearchResults: ({field: "", query: "", items: []})
+    property var documentTypes: []
     property string formError: ""
+    property bool busy: false
+    property bool searchBusy: false
     property bool canAddLine: false
     property bool canUpdateLine: false
     property alias codeField: code
@@ -58,7 +61,7 @@ Rectangle {
                         width: 185
                         spacing: 4
                         Label { text: qsTr("Type document"); font.pixelSize: 12 }
-                        AzenzComboBox { id: type; width: parent.width; model: [qsTr("Entrée de stock"), qsTr("Sortie de stock"), qsTr("Ajustement"), qsTr("Inventaire")]; currentIndex: 0 }
+                        AzenzComboBox { id: type; width: parent.width; model: root.documentTypes; currentIndex: -1 }
                     }
                     Column {
                         width: 125
@@ -71,8 +74,8 @@ Rectangle {
                     Column {
                         width: 100
                         spacing: 4
-                        Item { width: 1; height: 16 }
-                        AzenzButton { id: validate; text: qsTr("Valider"); iconName: "check"; width: parent.width }
+                        Item { height: 16; width: 1 }
+                        AzenzButton { id: validate; text: qsTr("Valider"); iconName: "check"; width: parent.width; enabled: !root.busy }
                     }
                 }
             }
@@ -84,6 +87,7 @@ Rectangle {
             rows: root.rows
             columns: root.columns
             searchResults: root.articleSearchResults
+            searchBusy: root.searchBusy
             selectable: false
             showRowNumber: false
             showTypeIcon: false

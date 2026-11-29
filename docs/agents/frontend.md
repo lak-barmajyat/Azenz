@@ -1,5 +1,9 @@
 # Frontend Rules — Azenz
 
+## Additional References
+- Read [qml-component-kit.md](../qml-component-kit.md) before creating, changing, or integrating shared QML controls, components, layouts, or theme APIs.
+- Read [ui-patterns.md](../ui-patterns.md) when adding or changing an ERP center frame, its actions, navigation, tables, totals, or responsive behavior.
+
 ## Priorities
 - Prioritize clean, maintainable, native Qt/QML architecture over pixel-perfect Figma matching.
 - Accept small visual differences when required by existing components or Qt best practices.
@@ -27,6 +31,11 @@
 - Keep JavaScript limited to UI behavior in `.qml`.
 - Keep all ERP business logic in Python.
 - Python emits success/error signals; `.qml` handles visual feedback.
+- Editable document windows must track unsaved changes and ask for confirmation before
+  leaving or replacing a dirty document. Do not prompt after a successful save or when
+  nothing changed; use the shared `AzenzDialog` for consistent confirmation.
+- Disable save/validate actions while their backend operation is busy so one user action
+  cannot submit the same document twice.
 
 ## Figma HTML/CSS → QML
 - Treat HTML/CSS as a visual reference, not an implementation template.
