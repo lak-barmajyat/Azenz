@@ -67,6 +67,7 @@ feature_files = [
     ROOT / "modules/achats/liste_achats/ListeAchats.qml",
     ROOT / "modules/ventes/nouveau_doc/NouveauDoc.qml",
     ROOT / "modules/reglements/Reglements.qml",
+    ROOT / "modules/reglements/ReglementEditor.qml",
     ROOT / "modules/stockage/liste_stock/ListeStock.qml",
     ROOT / "modules/stockage/nouveau_document/NouveauDocument.qml",
 ]

@@ -125,6 +125,7 @@ Rectangle {
                                 iconName: modelData.icon
                                 enabled: modelData.enabled !== false
                                 active: root.currentPage === modelData.key
+                                        || root.currentPage.indexOf(modelData.key + "/") === 0
                                 collapsed: root.collapsed
                                 Layout.fillWidth: true
                                 onClicked: root.navigate(modelData.key)
@@ -137,6 +138,7 @@ Rectangle {
                     iconName: "money"
                     collapsed: root.collapsed
                     active: root.currentPage === "payments"
+                            || root.currentPage.indexOf("payments/") === 0
                     Layout.fillWidth: true
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8

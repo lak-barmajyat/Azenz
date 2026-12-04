@@ -1,0 +1,221 @@
+import QtQuick
+import "../../qml/components"
+
+ReglementEditorView {
+    id: root
+    property string editorAction: "new"
+    property int paymentId: 0
+    property string category: "clients"
+    property bool dirty: false
+    property bool loadingFields: false
+    property bool financialFieldsLocked: false
+    property bool readOnlyPayment: false
+    property var allocations: []
+    // qmllint disable unqualified
+    readonly property var backend: typeof reglementEditorModel !== "undefined" ? reglementEditorModel : null
+    // qmllint enable unqualified
+    readonly property int selectedTierId: Number(tierPicker.currentValue || 0)
+    readonly property var eligibleDocuments: backend ? backend.documents.filter(function(option) {
+        return Number(option.tierId) === root.selectedTierId
+               && !root.allocations.some(function(row) { return row.documentId === option.value; });
+    }) : []
+    readonly property real paymentAmount: numberValue(amountField.text)
+    readonly property real allocatedAmount: allocations.reduce(function(sum, row) {
+        return sum + Number(row.amount || 0);
+    }, 0)
+    readonly property real unallocatedAmount: Math.max(0, paymentAmount - allocatedAmount)
+
+    signal backRequested
+    signal saved(int paymentId, string code)
+
+    function hasUnsavedChanges() {
+        return dirty;
+    }
+
+    busy: backend ? backend.busy : false
+    financialLocked: financialFieldsLocked
+    paymentReadOnly: readOnlyPayment
+    tierOptions: backend ? backend.tiers : []
+    documentOptions: eligibleDocuments
+    allocationRows: allocations
+    paymentTotalText: formatMoney(paymentAmount)
+    allocatedTotalText: formatMoney(allocatedAmount)
+    unallocatedTotalText: formatMoney(unallocatedAmount)
+    allocationWarning: allocatedAmount > 0 && unallocatedAmount > 0
+                       ? qsTr("Ce règlement est partiellement affecté : %1 reste disponible.").arg(formatMoney(unallocatedAmount))
+                       : ""
+    function openPayment(action, id, paymentCategory) {
+        editorAction = action;
+        paymentId = id;
+        category = paymentCategory;
+        dirty = false;
+        errorMessage = "";
+        if (backend)
+            backend.openPayment(action, id, paymentCategory);
+    }
+
+    function indexForValue(model, value) {
+        for (var i = 0; i < model.length; ++i)
+            if (Number(model[i].value) === Number(value)) return i;
+        return -1;
+    }
+
+    function indexForText(model, value) {
+        return model.indexOf(value);
+    }
+
+    function markDirty() {
+        if (!loadingFields) dirty = true;
+    }
+
+    function numberValue(value) {
+        var parsed = Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+        return isFinite(parsed) ? parsed : 0;
+    }
+
+    function formatMoney(value) {
+        return Number(value || 0).toLocaleString(Qt.locale("fr_MA"), "f", 2) + " MAD";
+    }
+
+    function fillMaximumAllocation(index) {
+        var option = index >= 0 && index < eligibleDocuments.length ? eligibleDocuments[index] : null;
+        if (!option) {
+            allocationAmountField.text = "";
+            return;
+        }
+        var paymentAmount = numberValue(amountField.text);
+        var paymentRemaining = Math.max(0, paymentAmount - root.allocatedAmount);
+        var maximum = Math.min(Number(option.remaining || 0), paymentRemaining);
+        allocationAmountField.text = maximum > 0
+                ? maximum.toLocaleString(Qt.locale("fr_FR"), "f", 2) : "";
+        errorMessage = maximum > 0 ? "" : qsTr("Le règlement ne contient plus de montant disponible à affecter.");
+    }
+
+    function addAllocation() {
+        var option = documentPicker.currentIndex >= 0 ? eligibleDocuments[documentPicker.currentIndex] : null;
+        var value = numberValue(allocationAmountField.text);
+        if (!option || !isFinite(value) || value <= 0) {
+            errorMessage = qsTr("Sélectionnez un document et saisissez un montant valide.");
+            return;
+        }
+        if (value > Number(option.remaining)) {
+            errorMessage = qsTr("Le montant dépasse le solde restant du document.");
+            return;
+        }
+        if (value > unallocatedAmount) {
+            errorMessage = qsTr("Le montant dépasse le solde disponible du règlement.");
+            return;
+        }
+        allocations = allocations.concat([{
+            id: option.value,
+            documentId: option.value,
+            documentCode: option.code,
+            documentType: option.type,
+            date: option.date,
+            total: option.total,
+            paid: option.paid,
+            remaining: option.remaining,
+            amount: value
+        }]);
+        allocationAmountField.text = "";
+        documentPicker.currentIndex = -1;
+        errorMessage = "";
+        dirty = true;
+    }
+
+    function savePayment() {
+        dateField.commit();
+        if (tierPicker.currentIndex < 0 || !dateField.hasValue || modePicker.currentIndex < 0 || amountField.text === "") {
+            errorMessage = qsTr("Renseignez le tiers, la date, le mode et le montant.");
+            return;
+        }
+        backend.savePayment({
+            id: paymentId,
+            code: codeField.text,
+            automaticCode: editorAction !== "edit",
+            tierId: tierPicker.currentValue,
+            date: Qt.formatDate(dateField.value, "yyyy-MM-dd"),
+            mode: modePicker.currentText,
+            status: statusPicker.currentText,
+            amount: amountField.text,
+            reference: referenceField.text,
+            description: descriptionField.text,
+            allocations: allocations
+        });
+    }
+
+    Connections {
+        target: root.backend
+        function onPaymentLoaded(payment, loadedAllocations) {
+            root.loadingFields = true;
+            root.paymentId = Number(payment.id || 0);
+            root.codeField.text = payment.code || "";
+            root.financialFieldsLocked = Boolean(payment.financialLocked);
+            root.readOnlyPayment = Boolean(payment.readOnly);
+            root.codeField.readOnly = Boolean(payment.automaticCode) || root.financialFieldsLocked
+                                      || root.readOnlyPayment;
+            root.tierPicker.currentIndex = root.indexForValue(root.backend.tiers, payment.tierId);
+            root.dateField.value = new Date(payment.date + "T00:00:00");
+            root.dateField.hasValue = true;
+            root.modePicker.currentIndex = root.indexForText(root.modePicker.model, payment.mode);
+            root.statusPicker.currentIndex = root.indexForText(root.statusPicker.model, payment.status);
+            root.amountField.text = payment.amount || "";
+            root.referenceField.text = payment.reference || "";
+            root.descriptionField.text = payment.description || "";
+            root.allocations = loadedAllocations;
+            root.loadingFields = false;
+            root.dirty = false;
+        }
+        function onLoadFailed(code) { root.errorMessage = qsTr("Impossible de charger le règlement."); }
+        function onSaveFailed(code) {
+            root.errorMessage = code === "overallocated_payment" ? qsTr("Le montant affecté dépasse le montant du règlement.")
+                              : code === "invalid_allocation" ? qsTr("Une affectation est invalide ou dépasse le solde du document.")
+                              : code === "duplicate_code" ? qsTr("Ce code règlement existe déjà.")
+                              : code === "locked_payment" ? qsTr("Les données financières d’un règlement affecté ne peuvent plus être modifiées.")
+                              : code === "cancelled_payment" ? qsTr("Un règlement annulé est en lecture seule.")
+                              : qsTr("Impossible d’enregistrer le règlement.");
+        }
+        function onPaymentSaved(id, code) {
+            root.dirty = false;
+            root.saved(id, code);
+            root.backRequested();
+        }
+    }
+    Connections { target: root.codeField; function onTextChanged() { root.markDirty(); } }
+    Connections { target: root.tierPicker; function onActivated(index) { root.markDirty(); } }
+    Connections {
+        target: root.documentPicker
+        function onActivated(index) { root.fillMaximumAllocation(index); }
+    }
+    Connections { target: root.dateField; function onDateEdited(value) { root.markDirty(); } }
+    Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }
+    Connections { target: root.statusPicker; function onActivated(index) { root.markDirty(); } }
+    Connections { target: root.amountField; function onTextChanged() { root.markDirty(); } }
+    Connections { target: root.referenceField; function onTextChanged() { root.markDirty(); } }
+    Connections { target: root.descriptionField; function onTextChanged() { root.markDirty(); } }
+    Connections { target: root.addAllocationButton; function onClicked() { root.addAllocation(); } }
+    Connections {
+        target: root.removeAllocationButton
+        function onClicked() {
+            root.allocations = root.allocations.filter(function(row) {
+                return root.allocationGrid.selectedIds.indexOf(row.documentId) < 0;
+            });
+            root.allocationGrid.selectedIds = [];
+            root.dirty = true;
+        }
+    }
+    Connections { target: root.saveButton; function onClicked() { root.savePayment(); } }
+    Connections {
+        target: root.backButton
+        function onClicked() {
+            if (root.dirty) discardDialog.open(); else root.backRequested();
+        }
+    }
+    AzenzDialog {
+        id: discardDialog
+        dialogType: "warning"
+        title: qsTr("Modifications non enregistrées")
+        message: qsTr("Abandonner les modifications de ce règlement ?")
+        onAccepted: { root.dirty = false; root.backRequested(); }
+    }
+}

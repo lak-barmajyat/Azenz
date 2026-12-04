@@ -13,6 +13,7 @@ Rectangle {
     property bool previewMode: false
     property string currentPage: "dashboard"
     property string documentPageTitle: qsTr("Nouveau document")
+    property string paymentPageTitle: qsTr("Nouveau règlement")
     property string purchaseDocumentPageTitle: qsTr("Nouveau document")
     readonly property var pageTitles: ({"dashboard": qsTr("Tableau de bord"),
                                         "sales": qsTr("Ventes"),
@@ -27,6 +28,7 @@ Rectangle {
                                         "articles": qsTr("Articles"),
                                         "families": qsTr("Familles")})
     readonly property string pageTitle: currentPage === "sales/new" ? documentPageTitle
+                                        : currentPage === "payments/edit" ? paymentPageTitle
                                         : currentPage === "purchases/new" ? purchaseDocumentPageTitle
                                         : pageTitles[currentPage] || currentPage
     readonly property string pagePath: currentPage === "sales/new" ? qsTr("Documents  >  Ventes  >  %1").arg(pageTitle)
@@ -35,6 +37,7 @@ Rectangle {
                                      : currentPage === "sales" || currentPage === "purchases" || currentPage === "stock"
                                      ? qsTr("Documents  >  ") + pageTitle
                                      : currentPage === "payments" ? qsTr("Finances  >  ") + pageTitle
+                                     : currentPage === "payments/edit" ? qsTr("Finances  >  Règlements  >  %1").arg(pageTitle)
                                      : currentPage === "clients" || currentPage === "suppliers" ? qsTr("Tiers  >  ") + pageTitle
                                      : currentPage === "articles" || currentPage === "families" ? qsTr("Catalogue  >  ") + pageTitle
                                      : pageTitle

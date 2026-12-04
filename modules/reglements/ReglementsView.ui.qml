@@ -13,7 +13,10 @@ Rectangle {
     property string totalText: "0,00 MAD"
     property string affectedText: "0,00 MAD"
     property string remainingText: "0,00 MAD"
+    property string cancelledText: "0,00 MAD"
     property string footerText: ""
+    property string filterError: ""
+    property bool busy: false
     property bool canAddPayment: false
     property alias activeTab: tabs.currentIndex
     property alias filters: filters
@@ -24,6 +27,7 @@ Rectangle {
     property alias duplicateButton: duplicateButton
     property alias printButton: printButton
     property alias exportButton: exportButton
+    property alias refreshButton: refreshButton
     property alias backButton: backButton
 
     color: Colors.canvas
@@ -45,13 +49,14 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 8
                 spacing: 6
-                AzenzButton { id: newButton; text: qsTr("Nouveau"); iconName: "add"; size: "compact" }
-                AzenzButton { id: editButton; text: qsTr("Modifier"); iconName: "edit"; variant: "secondary"; size: "compact"; enabled: grid.selectionCount === 1 }
-                AzenzButton { id: deleteButton; text: qsTr("Supprimer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: grid.selectionCount > 0 }
-                AzenzButton { id: duplicateButton; text: qsTr("Dupliquer"); iconName: "copy"; variant: "secondary"; size: "compact"; enabled: grid.selectionCount === 1 }
-                AzenzButton { id: printButton; text: qsTr("Imprimer"); iconName: "print"; variant: "secondary"; size: "compact"; enabled: grid.selectionCount > 0 }
+                AzenzButton { id: newButton; text: qsTr("Nouveau"); iconName: "add"; size: "compact"; enabled: !root.busy }
+                AzenzButton { id: editButton; text: qsTr("Modifier"); iconName: "edit"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
+                AzenzButton { id: deleteButton; text: qsTr("Annuler"); iconName: "delete"; variant: "danger"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
+                AzenzButton { id: duplicateButton; text: qsTr("Dupliquer"); iconName: "copy"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
+                AzenzButton { id: printButton; text: qsTr("Imprimer"); iconName: "print"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
                 Item { Layout.fillWidth: true }
-                AzenzButton { id: exportButton; text: qsTr("Exporter Excel"); iconName: "table"; variant: "secondary"; size: "compact" }
+                AzenzButton { id: exportButton; text: qsTr("Exporter Excel"); iconName: "table"; variant: "secondary"; size: "compact"; enabled: !root.busy && root.rows.length > 0 }
+                AzenzButton { id: refreshButton; iconName: "refresh"; variant: "icon"; size: "compact"; tooltip: qsTr("Actualiser"); enabled: !root.busy }
             }
         }
 
@@ -101,6 +106,13 @@ Rectangle {
             suppliers: tabs.currentIndex === 1
         }
 
+        Label {
+            text: root.filterError
+            visible: text !== ""
+            color: Colors.danger
+            Layout.fillWidth: true
+        }
+
         SearchEntryTable {
             id: grid
             objectName: "reglementsGrid"
@@ -131,11 +143,12 @@ Rectangle {
                 {key: "mode", title: qsTr("Mode de règlement"), width: 150, fill: 1.7, inputType: "choice",
                  options: [qsTr("Virement Bancaire"), qsTr("Chèque"), qsTr("Traite"), qsTr("Espèces"), qsTr("Carte Bancaire")]},
                 {key: "status", title: qsTr("Statut"), width: 110, fill: 1.2, inputType: "choice",
-                 options: [qsTr("Brouillon"), qsTr("En attente"), qsTr("Validé")]},
+                 options: [qsTr("Brouillon"), qsTr("Validé"), qsTr("Imputé partiellement"), qsTr("Imputé totalement"), qsTr("Annulé"), qsTr("Impayé")]},
                 {key: "date", title: qsTr("Date"), width: 145, fill: 1.2, inputType: "date", alignment: "center"},
                 {key: "amount", title: qsTr("Montant (MAD)"), width: 130, fill: 1.2, editable: true, inputType: "currency",
                  decimals: 2, suffix: "MAD", inputSuffix: "", alignment: "right", placeholder: qsTr("0,00")},
-                {key: "comment", title: qsTr("Commentaire"), width: 180, fill: 1,
+                {key: "documents", title: qsTr("Documents affectés"), width: 180, fill: 1.4, editable: false},
+                {key: "comment", title: qsTr("Commentaire"), width: 160, fill: 1,
                  editable: true, placeholder: qsTr("Commentaire...")}
             ]
         }
@@ -163,6 +176,11 @@ Rectangle {
                     title: qsTr("Total règlements")
                     amountText: root.totalText
                     Layout.preferredWidth: root.width < 900 ? 136 : 168
+                }
+                FinancialTotal {
+                    title: qsTr("Montant annulé")
+                    amountText: root.cancelledText
+                    Layout.preferredWidth: root.width < 1050 ? 136 : 168
                 }
                 FinancialTotal {
                     title: qsTr("Montant affecté")

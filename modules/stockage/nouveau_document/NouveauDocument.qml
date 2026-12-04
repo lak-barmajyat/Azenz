@@ -15,10 +15,12 @@ NouveauDocumentView {
     property string savedDraftState: ""
     property string requestedSearchField: ""
     property string requestedSearchQuery: ""
+    property bool draftResolved: false
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocumentModel !== "undefined" ? nouveauDocumentModel : null
     // qmllint enable unqualified
     signal backRequested
+    signal saved
     signal documentRequested(string action, var document)
     signal articleSearchRequested(string key, string query)
 
@@ -58,6 +60,8 @@ NouveauDocumentView {
         baselinePending = false;
     }
     function hasUnsavedChanges() {
+        if (draftResolved)
+            return false;
         if (documentMode === "duplicate")
             return true;
         if (savedDraftState === "")
@@ -147,6 +151,7 @@ NouveauDocumentView {
         }
     }
     function openDocument(action, documentId) {
+        draftResolved = false;
         documentMode = action === "duplicate" ? "duplicate" : action === "edit" ? "edit" : "new";
         sourceDocumentId = documentId || 0;
         documentReady = false;
@@ -240,6 +245,9 @@ NouveauDocumentView {
         function onDocumentSaved(documentId, code) {
             root.editingDocumentId = documentId;
             root.codeField.text = code;
+            root.captureBaseline();
+            root.draftResolved = true;
+            root.saved();
             root.backRequested();
         }
         function onValidationFailed(code) {
@@ -276,6 +284,7 @@ NouveauDocumentView {
         message: qsTr("Voulez-vous quitter sans enregistrer vos modifications ?")
         confirmText: qsTr("Quitter sans enregistrer")
         onAccepted: {
+            root.draftResolved = true;
             if (root.pendingLeaveAction === "new") {
                 root.openDocument("new", 0);
                 if (!root.backend)

@@ -1,0 +1,451 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, QThread, Signal, Slot
+from sqlalchemy import delete, or_, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from database.models.d_document_reglements import DDocumentReglements
+from database.models.d_documents import DDocuments
+from database.models.d_reglements import (
+    DReglements,
+    DReglementsSensReglement,
+    DReglementsStatutReglement,
+)
+from database.models.d_tiers import DTiers
+from database.models.p_types_documents import PTypesDocuments
+from database.session import with_session
+from services.code_generation import next_code
+from services.logger import get_logger
+from services.user_session import UserSession
+
+
+class _Worker(QThread):
+    def __init__(self, operation: Callable[[], Any], parent: QObject) -> None:
+        super().__init__(parent)
+        self._operation = operation
+        self.result: Any = None
+
+    def run(self) -> None:
+        self.result = self._operation()
+
+
+class ReglementEditorModel(QObject):
+    busyChanged = Signal()
+    optionsChanged = Signal()
+    paymentLoaded = Signal(dict, list)
+    loadFailed = Signal(str)
+    paymentSaved = Signal(int, str)
+    saveFailed = Signal(str)
+
+    _MODE_VALUES = {
+        "Virement Bancaire": "VIREMENT",
+        "Chèque": "CHEQUE",
+        "Traite": "TRAITE",
+        "Espèces": "ESPECES",
+        "Carte Bancaire": "CARTE",
+    }
+
+    def __init__(
+        self,
+        parent: QObject | None = None,
+        *,
+        user_session: UserSession | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._logger = get_logger(__name__)
+        self._user_session = user_session or UserSession()
+        self._worker: _Worker | None = None
+        self._operation = ""
+        self._closing = False
+        self._tiers: list[dict[str, Any]] = []
+        self._documents: list[dict[str, Any]] = []
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        return self._worker is not None
+
+    @Property(list, notify=optionsChanged)
+    def tiers(self) -> list[dict[str, Any]]:
+        return self._tiers
+
+    @Property(list, notify=optionsChanged)
+    def documents(self) -> list[dict[str, Any]]:
+        return self._documents
+
+    def _start(self, operation: str, callback: Callable[[], Any]) -> None:
+        self._operation = operation
+        self._worker = _Worker(callback, self)
+        self._worker.finished.connect(self._complete)
+        self.busyChanged.emit()
+        self._worker.start()
+
+    @Slot()
+    def _complete(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        operation, result = self._operation, worker.result
+        self._worker = None
+        self._operation = ""
+        self.busyChanged.emit()
+        worker.deleteLater()
+        if operation == "load":
+            if not isinstance(result, dict) or "error" in result:
+                self.loadFailed.emit(str(result.get("error", "service_unavailable")))
+                return
+            self._tiers = result["tiers"]
+            self._documents = result["documents"]
+            self.optionsChanged.emit()
+            self.paymentLoaded.emit(result["payment"], result["allocations"])
+        elif operation == "save":
+            if not isinstance(result, dict) or "error" in result:
+                self.saveFailed.emit(str(result.get("error", "service_unavailable")))
+            else:
+                self.paymentSaved.emit(int(result["id"]), str(result["code"]))
+
+    @Slot(str, int, str)
+    def openPayment(self, action: str, payment_id: int, category: str) -> None:
+        if self.busy or self._closing:
+            return
+        self._start("load", lambda: self._load(action, payment_id, category))
+
+    @Slot(dict)
+    def savePayment(self, payload: dict[str, Any]) -> None:
+        if self.busy or self._closing:
+            return
+        self._start("save", lambda: self._save(payload))
+
+    @Slot()
+    def shutdown(self) -> None:
+        self._closing = True
+        if self._worker is not None:
+            self._worker.wait()
+            self._complete()
+
+    def _load(self, action: str, payment_id: int, category: str) -> dict[str, Any]:
+        try:
+            return self._load_editor(action, payment_id, category)
+        except (SQLAlchemyError, RuntimeError, ValueError):
+            self._logger.exception("Payment editor loading failed")
+            return {"error": "service_unavailable"}
+
+    @with_session()
+    def _load_editor(
+        self, action: str, payment_id: int, category: str, *, session: Session
+    ) -> dict[str, Any]:
+        tier_type = "FOURNISSEUR" if category == "fournisseurs" else "CLIENT"
+        tiers = list(
+            session.execute(
+                select(DTiers.id, DTiers.code_tiers, DTiers.raison_sociale)
+                .where(DTiers.type_tiers == tier_type)
+                .order_by(DTiers.raison_sociale)
+            ).all()
+        )
+        payment = session.get(DReglements, payment_id) if payment_id else None
+        if payment_id and payment is None:
+            return {"error": "not_found"}
+        existing_allocations = list(
+            session.execute(
+                select(
+                    DDocumentReglements.document_id,
+                    DDocumentReglements.montant_affecte,
+                    DDocuments.code_document,
+                    DDocuments.date_document,
+                    DDocuments.montant_net_ttc,
+                    DDocuments.montant_paye,
+                    DDocuments.montant_restant,
+                    PTypesDocuments.nom_type_document,
+                )
+                .join(DDocuments, DDocumentReglements.document_id == DDocuments.id)
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
+                .where(DDocumentReglements.reglement_id == payment_id)
+            ).all()
+        )
+        allocated_ids = [row.document_id for row in existing_allocations]
+        existing_amounts = {
+            row.document_id: Decimal(row.montant_affecte) for row in existing_allocations
+        }
+        documents = list(
+            session.execute(
+                select(
+                    DDocuments.id,
+                    DDocuments.tier_id,
+                    DDocuments.code_document,
+                    DDocuments.date_document,
+                    DDocuments.montant_net_ttc,
+                    DDocuments.montant_paye,
+                    DDocuments.montant_restant,
+                    PTypesDocuments.nom_type_document,
+                )
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
+                .where(
+                    DDocuments.supprime == 0,
+                    DDocuments.status != "ANNULE",
+                    PTypesDocuments.actif == 1,
+                    PTypesDocuments.impacte_reglement == 1,
+                    PTypesDocuments.domaine == ("ACHAT" if tier_type == "FOURNISSEUR" else "VENTE"),
+                    or_(DDocuments.montant_restant > 0, DDocuments.id.in_(allocated_ids)),
+                )
+                .order_by(DDocuments.date_document.desc())
+            ).all()
+        )
+        last_code = session.scalar(
+            select(DReglements.code_reglement).order_by(DReglements.id.desc()).limit(1)
+        )
+        generated_code = next_code(last_code, prefix=f"REG-{date.today().year}-", width=4)
+        duplicate = action == "duplicate"
+        raw_status = (
+            str(getattr(payment.statut_reglement, "value", payment.statut_reglement))
+            if payment is not None
+            else "BROUILLON"
+        )
+        document_options = []
+        for document in documents:
+            available = document.montant_restant + existing_amounts.get(document.id, Decimal(0))
+            document_options.append(
+                {
+                    "text": f"{document.code_document} - {available:.2f} MAD",
+                    "value": document.id,
+                    "tierId": document.tier_id,
+                    "remaining": float(available),
+                    "code": document.code_document,
+                    "type": document.nom_type_document,
+                    "date": document.date_document.strftime("%d/%m/%Y"),
+                    "total": float(document.montant_net_ttc),
+                    "paid": float(document.montant_paye),
+                }
+            )
+        payment_data = {
+            "id": 0 if duplicate else payment_id,
+            "code": generated_code if payment is None or duplicate else payment.code_reglement,
+            "automaticCode": payment is None or duplicate,
+            "tierId": payment.tier_id if payment is not None else 0,
+            "date": (
+                payment.date_reglement.date().isoformat()
+                if payment is not None
+                else date.today().isoformat()
+            ),
+            "mode": self._mode_label(payment.mode_reglement) if payment is not None else "",
+            "amount": str(payment.montant_total) if payment is not None else "",
+            "reference": (payment.reference_piece or "") if payment is not None else "",
+            "description": (payment.description or "") if payment is not None else "",
+            "status": self._editable_status(payment) if payment is not None else "Brouillon",
+            "category": category,
+            "financialLocked": raw_status != "BROUILLON" and not duplicate,
+            "readOnly": raw_status == "ANNULE" and not duplicate,
+        }
+        return {
+            "tiers": [
+                {"text": f"{tier.raison_sociale} ({tier.code_tiers})", "value": tier.id}
+                for tier in tiers
+            ],
+            "documents": document_options,
+            "payment": payment_data,
+            "allocations": []
+            if duplicate
+            else [
+                {
+                    "id": row.document_id,
+                    "documentId": row.document_id,
+                    "documentCode": row.code_document,
+                    "documentType": row.nom_type_document,
+                    "date": row.date_document.strftime("%d/%m/%Y"),
+                    "total": float(row.montant_net_ttc),
+                    "paid": float(row.montant_paye),
+                    "remaining": float(row.montant_restant),
+                    "amount": float(row.montant_affecte),
+                }
+                for row in existing_allocations
+            ],
+        }
+
+    def _save(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._persist(payload)
+        except ValueError as error:
+            return {"error": str(error)}
+        except IntegrityError:
+            self._logger.exception("Payment code is duplicated")
+            return {"error": "duplicate_code"}
+        except (InvalidOperation, SQLAlchemyError, RuntimeError, TypeError):
+            self._logger.exception("Payment saving failed")
+            return {"error": "service_unavailable"}
+
+    @with_session()
+    def _persist(self, payload: dict[str, Any], *, session: Session) -> dict[str, Any]:
+        payment_id = int(payload.get("id") or 0)
+        tier_id = int(payload.get("tierId") or 0)
+        amount = Decimal(str(payload.get("amount", "0")).replace(",", "."))
+        if tier_id <= 0 or amount <= 0:
+            raise ValueError("invalid_payment")
+        payment_date = date.fromisoformat(str(payload.get("date", "")))
+        tier = session.get(DTiers, tier_id)
+        if tier is None:
+            raise ValueError("invalid_tier")
+        payment = (
+            session.scalar(
+                select(DReglements).where(DReglements.id == payment_id).with_for_update()
+            )
+            if payment_id
+            else None
+        )
+        if payment_id and payment is None:
+            raise ValueError("not_found")
+        if payment is not None and payment.statut_reglement == DReglementsStatutReglement.ANNULE:
+            raise ValueError("cancelled_payment")
+
+        previous = (
+            list(
+                session.scalars(
+                    select(DDocumentReglements)
+                    .where(DDocumentReglements.reglement_id == payment_id)
+                    .order_by(DDocumentReglements.document_id)
+                    .with_for_update()
+                )
+            )
+            if payment_id
+            else []
+        )
+        previous_by_document = {row.document_id: Decimal(row.montant_affecte) for row in previous}
+        requested_mode = self._MODE_VALUES.get(str(payload.get("mode", "")), "") or None
+        existing_status = (
+            str(getattr(payment.statut_reglement, "value", payment.statut_reglement))
+            if payment is not None
+            else ""
+        )
+        if (
+            payment is not None
+            and existing_status != "BROUILLON"
+            and (
+                tier_id != payment.tier_id
+                or amount != payment.montant_total
+                or payment_date != payment.date_reglement.date()
+                or requested_mode != payment.mode_reglement
+            )
+        ):
+            raise ValueError("locked_payment")
+        allocations = payload.get("allocations") or []
+        allocation_by_document: dict[int, Decimal] = {}
+        for allocation in allocations:
+            document_id = int(allocation.get("documentId") or 0)
+            allocated = Decimal(str(allocation.get("amount", "0")).replace(",", "."))
+            if document_id <= 0 or allocated <= 0 or document_id in allocation_by_document:
+                raise ValueError("invalid_allocation")
+            allocation_by_document[document_id] = allocated
+        affected = sum(allocation_by_document.values(), Decimal(0))
+        if affected > amount:
+            raise ValueError("overallocated_payment")
+
+        document_ids = sorted(set(previous_by_document) | set(allocation_by_document))
+        expected_domain = (
+            "ACHAT"
+            if getattr(tier.type_tiers, "value", tier.type_tiers) == "FOURNISSEUR"
+            else "VENTE"
+        )
+        documents = {
+            document.id: document
+            for document in session.scalars(
+                select(DDocuments)
+                .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
+                .where(DDocuments.id.in_(document_ids), DDocuments.supprime == 0)
+                .where(
+                    DDocuments.status != "ANNULE",
+                    PTypesDocuments.actif == 1,
+                    PTypesDocuments.impacte_reglement == 1,
+                    PTypesDocuments.domaine == expected_domain,
+                )
+                .order_by(DDocuments.id)
+                .with_for_update()
+            )
+        }
+        if len(documents) != len(document_ids):
+            raise ValueError("invalid_document")
+        for document_id, previous_amount in previous_by_document.items():
+            document = documents[document_id]
+            if document.montant_paye < previous_amount:
+                raise ValueError("invalid_balance")
+            document.montant_paye -= previous_amount
+            document.montant_restant = document.montant_net_ttc - document.montant_paye
+        for document_id, allocated in allocation_by_document.items():
+            document = documents[document_id]
+            if document.tier_id != tier_id or allocated > document.montant_restant:
+                raise ValueError("invalid_allocation")
+            document.montant_paye += allocated
+            document.montant_restant = document.montant_net_ttc - document.montant_paye
+
+        if payment is None:
+            last_code = session.scalar(
+                select(DReglements.code_reglement)
+                .order_by(DReglements.id.desc())
+                .limit(1)
+                .with_for_update()
+            )
+            code = (
+                next_code(last_code, prefix=f"REG-{payment_date.year}-", width=4)
+                if payload.get("automaticCode", True)
+                else str(payload.get("code", "")).strip()
+            )
+            if not code:
+                raise ValueError("invalid_code")
+            payment = DReglements(code_reglement=code)
+            session.add(payment)
+        payment.tier_id = tier_id
+        payment.utilisateur_id = self._user_session.user_id
+        payment.cree_par = payment.cree_par or self._user_session.user_id
+        payment.date_reglement = datetime.combine(payment_date, datetime.min.time())
+        payment.description = str(payload.get("description", "")).strip() or None
+        payment.reference_piece = str(payload.get("reference", "")).strip() or None
+        payment.mode_reglement = requested_mode
+        payment.sens_reglement = (
+            DReglementsSensReglement.SORTIE
+            if getattr(tier.type_tiers, "value", tier.type_tiers) == "FOURNISSEUR"
+            else DReglementsSensReglement.ENTREE
+        )
+        payment.montant_total = amount
+        payment.montant_affecte = affected
+        payment.montant_restant = amount - affected
+        requested_status = str(payload.get("status", "Brouillon"))
+        payment.statut_reglement = self._status(requested_status, affected, amount)
+        session.flush()
+        if previous:
+            session.execute(
+                delete(DDocumentReglements).where(DDocumentReglements.reglement_id == payment.id)
+            )
+        session.add_all(
+            DDocumentReglements(
+                document_id=document_id,
+                reglement_id=payment.id,
+                montant_affecte=allocated,
+                type_affectation="REGLEMENT",
+                cree_par=self._user_session.user_id,
+            )
+            for document_id, allocated in allocation_by_document.items()
+        )
+        return {"id": payment.id, "code": payment.code_reglement}
+
+    @classmethod
+    def _mode_label(cls, value: str | None) -> str:
+        return next((label for label, raw in cls._MODE_VALUES.items() if raw == value), value or "")
+
+    @staticmethod
+    def _editable_status(payment: DReglements) -> str:
+        value = getattr(payment.statut_reglement, "value", payment.statut_reglement)
+        return {"BROUILLON": "Brouillon", "IMPAYE": "Impayé"}.get(str(value), "Validé")
+
+    @staticmethod
+    def _status(requested: str, affected: Decimal, amount: Decimal) -> DReglementsStatutReglement:
+        if requested == "Brouillon" and affected == 0:
+            return DReglementsStatutReglement.BROUILLON
+        if requested == "Impayé" and affected == 0:
+            return DReglementsStatutReglement.IMPAYE
+        if affected == 0:
+            return DReglementsStatutReglement.VALIDE
+        if affected == amount:
+            return DReglementsStatutReglement.IMPUTE_TOTAL
+        return DReglementsStatutReglement.IMPUTE_PARTIEL
