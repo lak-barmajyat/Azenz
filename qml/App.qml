@@ -35,6 +35,7 @@ ApplicationWindow {
     property string currentPage: "dashboard"
     property int visibilityBeforeFullScreen: Window.Windowed
     property var normalBounds: Qt.rect(0, 0, 980, 680)
+    property bool closeApproved: false
     signal salesActionRequested(string action, var records)
     signal purchaseActionRequested(string action, var records)
     signal salesDocumentValidationRequested
@@ -44,6 +45,12 @@ ApplicationWindow {
     signal stockDocumentRequested(string action, var document)
     signal stockArticleSearchRequested(string key, string query)
     signal navigationRequested(string page)
+    onClosing: function(close) {
+        if (!closeApproved && shell.hasUnsavedChanges()) {
+            close.accepted = false;
+            shell.requestQuit();
+        }
+    }
     onCurrentPageChanged: shell.currentPage = currentPage
     function rememberNormalBounds() {
         if (visibility === Window.Windowed)
@@ -91,7 +98,10 @@ ApplicationWindow {
             shell.userName = username;
             app.signedIn = true;
         }
-        onQuitRequested: app.close()
+        onQuitRequested: {
+            app.closeApproved = true;
+            app.close();
+        }
         onMinimizeRequested: app.showMinimized()
         onMaximizeRequested: app.toggleMaximize()
     }

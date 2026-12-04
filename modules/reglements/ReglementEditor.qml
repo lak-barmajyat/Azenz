@@ -28,6 +28,10 @@ ReglementEditorView {
     signal backRequested
     signal saved(int paymentId, string code)
 
+    function hasUnsavedChanges() {
+        return dirty;
+    }
+
     busy: backend ? backend.busy : false
     financialLocked: financialFieldsLocked
     paymentReadOnly: readOnlyPayment

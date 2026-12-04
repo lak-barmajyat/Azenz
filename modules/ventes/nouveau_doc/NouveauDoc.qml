@@ -12,6 +12,7 @@ NouveauDocView {
     property bool initializingDocument: false
     property bool opened: false
     property bool baselinePending: false
+    property bool draftResolved: false
     // Installed by the Python launcher before loading the frame.
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocModel !== "undefined" ? nouveauDocModel : null
@@ -19,6 +20,7 @@ NouveauDocView {
 
     signal backRequested
     signal validationRequested
+    signal saved
 
     clients: backend ? backend.clients : []
     documentTypes: backend ? backend.documentTypes : []
@@ -59,6 +61,7 @@ NouveauDocView {
 
     function openDocument(action, documentId) {
         opened = true;
+        draftResolved = false;
         documentMode = action === "duplicate" ? "duplicate" : action === "edit" ? "edit" : "new";
         sourceDocumentId = documentId || 0;
         loadedHeader = {};
@@ -203,6 +206,8 @@ NouveauDocView {
     }
 
     function hasUnsavedChanges() {
+        if (draftResolved)
+            return false;
         if (backend && backend.hasChanges)
             return true;
         if (documentMode === "duplicate")
@@ -275,6 +280,8 @@ NouveauDocView {
         function onDocumentSaved(documentId, code) {
             root.errorMessage = "";
             root.documentCode = code;
+            root.draftResolved = true;
+            root.saved();
             saved.message = root.documentMode === "edit"
                     ? qsTr("Les modifications du document %1 ont été enregistrées.").arg(code)
                     : qsTr("Le document %1 et ses lignes ont été enregistrés en brouillon.").arg(code);
@@ -372,7 +379,10 @@ NouveauDocView {
         title: qsTr("Modifications non enregistrées")
         message: qsTr("Voulez-vous quitter sans enregistrer vos modifications ?")
         confirmText: qsTr("Quitter sans enregistrer")
-        onAccepted: root.backRequested()
+        onAccepted: {
+            root.draftResolved = true;
+            root.backRequested();
+        }
     }
     AzenzDialog {
         id: saved

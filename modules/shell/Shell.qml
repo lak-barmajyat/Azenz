@@ -1,4 +1,5 @@
 import QtQuick
+import "../../qml/components"
 
 ShellView {
     id: root
@@ -17,6 +18,18 @@ ShellView {
     property string paymentAction: "new"
     property int paymentId: 0
     property string paymentCategory: "clients"
+    property var visitedPages: ({})
+    property var lastModulePages: ({
+        sales: "sales",
+        purchases: "purchases",
+        payments: "payments",
+        stock: "stock"
+    })
+    property bool pendingSalesOpen: false
+    property bool pendingPurchaseOpen: false
+    property bool pendingPaymentOpen: false
+    property bool pendingStockOpen: false
+
     documentPageTitle: documentAction === "edit" ? qsTr("Modifier le document")
                        : documentAction === "duplicate" ? qsTr("Dupliquer le document")
                        : qsTr("Nouveau document")
@@ -26,25 +39,16 @@ ShellView {
     purchaseDocumentPageTitle: purchaseDocumentAction === "edit" ? qsTr("Modifier le document")
                                : purchaseDocumentAction === "duplicate" ? qsTr("Dupliquer le document")
                                : qsTr("Nouveau document")
-    readonly property var sales: root.currentPage === "sales" && pageLoader.status === Loader.Ready
-                                 ? pageLoader.item : null
-    readonly property var purchases: root.currentPage === "purchases"
-                                     && pageLoader.status === Loader.Ready
-                                     ? pageLoader.item : null
-    readonly property var document: root.currentPage === "sales/new" && pageLoader.status === Loader.Ready
-                                    ? pageLoader.item : null
-    readonly property var purchaseDocument: root.currentPage === "purchases/new"
-                                            && pageLoader.status === Loader.Ready
-                                            ? pageLoader.item : null
-    readonly property var payments: root.currentPage === "payments" && pageLoader.status === Loader.Ready
-                                    ? pageLoader.item : null
-    readonly property var paymentEditor: root.currentPage === "payments/edit"
-                                         && pageLoader.status === Loader.Ready
-                                         ? pageLoader.item : null
-    readonly property var stock: root.currentPage === "stock" && pageLoader.status === Loader.Ready
-                                 ? pageLoader.item : null
-    readonly property var stockDocument: root.currentPage === "stock/new" && pageLoader.status === Loader.Ready
-                                         ? pageLoader.item : null
+
+    readonly property var sales: salesLoader.item
+    readonly property var purchases: purchasesLoader.item
+    readonly property var document: documentLoader.item
+    readonly property var purchaseDocument: purchaseDocumentLoader.item
+    readonly property var payments: paymentsLoader.item
+    readonly property var paymentEditor: paymentEditorLoader.item
+    readonly property var stock: stockLoader.item
+    readonly property var stockDocument: stockDocumentLoader.item
+
     signal pageRequested(string page)
     signal salesActionRequested(string action, var records)
     signal purchaseActionRequested(string action, var records)
@@ -55,178 +59,335 @@ ShellView {
     signal stockDocumentRequested(string action, var document)
     signal stockArticleSearchRequested(string key, string query)
 
-    Loader {
-        id: pageLoader
+    Item {
         anchors.fill: root.contentFrame
-        source: root.currentPage === "sales"
-                ? "../ventes/liste_ventes/ListeVentes.qml"
-                : root.currentPage === "purchases"
-                ? "../achats/liste_achats/ListeAchats.qml"
-                : root.currentPage === "sales/new"
-                ? "../ventes/nouveau_doc/NouveauDoc.qml"
-                : root.currentPage === "purchases/new"
-                ? "../achats/nouveau_doc/NouveauDoc.qml"
-                : root.currentPage === "payments"
-                ? "../reglements/Reglements.qml"
-                : root.currentPage === "payments/edit"
-                ? "../reglements/ReglementEditor.qml"
-                : root.currentPage === "stock"
-                ? "../stockage/liste_stock/ListeStock.qml"
-                : root.currentPage === "stock/new"
-                ? "../stockage/nouveau_document/NouveauDocument.qml" : ""
-        onLoaded: {
-            if (root.currentPage === "sales") {
+
+        Loader {
+            id: salesLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.sales)
+            visible: root.currentPage === "sales"
+            source: "../ventes/liste_ventes/ListeVentes.qml"
+            onLoaded: {
                 item.previewMode = root.previewMode;
                 item.sourceRows = root.pageData;
-            } else if (root.currentPage === "purchases") {
+            }
+        }
+        Loader {
+            id: purchasesLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.purchases)
+            visible: root.currentPage === "purchases"
+            source: "../achats/liste_achats/ListeAchats.qml"
+            onLoaded: {
                 item.previewMode = root.previewMode;
                 item.sourceRows = root.purchaseRows;
-            } else if (root.currentPage === "sales/new") {
+            }
+        }
+        Loader {
+            id: documentLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["sales/new"])
+            visible: root.currentPage === "sales/new"
+            source: "../ventes/nouveau_doc/NouveauDoc.qml"
+            onLoaded: {
                 item.previewMode = root.previewMode;
-                root.document.openDocument(root.documentAction, root.documentId);
-            } else if (root.currentPage === "purchases/new") {
+                root.consumeSalesOpen();
+            }
+        }
+        Loader {
+            id: purchaseDocumentLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["purchases/new"])
+            visible: root.currentPage === "purchases/new"
+            source: "../achats/nouveau_doc/NouveauDoc.qml"
+            onLoaded: {
                 item.previewMode = root.previewMode;
-                root.purchaseDocument.openDocument(root.purchaseDocumentAction, root.purchaseDocumentId);
-            } else if (root.currentPage === "payments") {
+                root.consumePurchaseOpen();
+            }
+        }
+        Loader {
+            id: paymentsLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.payments)
+            visible: root.currentPage === "payments"
+            source: "../reglements/Reglements.qml"
+            onLoaded: {
                 item.sourceRows = root.paymentRows;
                 item.previewMode = root.previewMode;
-            } else if (root.currentPage === "payments/edit") {
-                item.openPayment(root.paymentAction, root.paymentId, root.paymentCategory);
-            } else if (root.currentPage === "stock") {
+            }
+        }
+        Loader {
+            id: paymentEditorLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["payments/edit"])
+            visible: root.currentPage === "payments/edit"
+            source: "../reglements/ReglementEditor.qml"
+            onLoaded: root.consumePaymentOpen()
+        }
+        Loader {
+            id: stockLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.stock)
+            visible: root.currentPage === "stock"
+            source: "../stockage/liste_stock/ListeStock.qml"
+            onLoaded: {
                 item.sourceRows = root.stockRows;
                 item.previewMode = root.previewMode;
-            } else if (root.currentPage === "stock/new") {
+            }
+        }
+        Loader {
+            id: stockDocumentLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["stock/new"])
+            visible: root.currentPage === "stock/new"
+            source: "../stockage/nouveau_document/NouveauDocument.qml"
+            onLoaded: {
                 item.previewMode = root.previewMode;
                 if (root.previewMode) {
                     item.sourceRows = root.stockDocumentLines;
                     item.articles = root.stockArticles;
                 }
-                item.openDocument(root.stockDocumentAction, root.stockDocumentId);
+                root.consumeStockOpen();
             }
-        }
-        Connections {
-            target: root.sales
-            ignoreUnknownSignals: true
-            function onBackRequested() {
-                root.showPage("dashboard");
-            }
-            function onActionRequested(action, records) {
-                if (action === "new") {
-                    root.documentAction = "new";
-                    root.documentId = 0;
-                    root.showPage("sales/new");
-                } else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1) {
-                    root.documentAction = action === "duplicate" ? "duplicate" : "edit";
-                    root.documentId = records[0].id;
-                    root.showPage("sales/new");
-                } else {
-                    root.salesActionRequested(action, records);
-                }
-            }
-        }
-        Connections {
-            target: root.purchases
-            ignoreUnknownSignals: true
-            function onBackRequested() {
-                root.showPage("dashboard");
-            }
-            function onActionRequested(action, records) {
-                if (action === "new") {
-                    root.purchaseDocumentAction = "new";
-                    root.purchaseDocumentId = 0;
-                    root.showPage("purchases/new");
-                } else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1) {
-                    root.purchaseDocumentAction = action === "duplicate" ? "duplicate" : "edit";
-                    root.purchaseDocumentId = records[0].id;
-                    root.showPage("purchases/new");
-                } else {
-                    root.purchaseActionRequested(action, records);
-                }
-            }
-        }
-        Connections {
-            target: root.document
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("sales"); }
-            function onValidationRequested() { root.salesDocumentValidationRequested(); }
-        }
-        Connections {
-            target: root.purchaseDocument
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("purchases"); }
-            function onValidationRequested() { root.purchaseDocumentValidationRequested(); }
-        }
-        Connections {
-            target: root.payments
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("dashboard"); }
-            function onActionRequested(action, records) {
-                if (action === "new" || (["edit", "duplicate"].indexOf(action) >= 0 && records.length === 1)) {
-                    root.paymentAction = action;
-                    root.paymentId = action === "new" ? 0 : records[0].id;
-                    root.paymentCategory = action === "new" ? root.payments.category : records[0].category;
-                    root.showPage("payments/edit");
-                } else {
-                    root.paymentActionRequested(action, records);
-                }
-            }
-        }
-        Connections {
-            target: root.paymentEditor
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("payments"); }
-        }
-        Connections {
-            target: root.stock
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("dashboard"); }
-            function onActionRequested(action, records) {
-                if (action === "new") {
-                    root.stockDocumentAction = "new";
-                    root.stockDocumentId = 0;
-                    root.showPage("stock/new");
-                } else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1) {
-                    root.stockDocumentAction = action === "duplicate" ? "duplicate" : "edit";
-                    root.stockDocumentId = records[0].id;
-                    root.showPage("stock/new");
-                } else
-                    root.stockActionRequested(action, records);
-            }
-        }
-        Connections {
-            target: root.stockDocument
-            ignoreUnknownSignals: true
-            function onBackRequested() { root.showPage("stock"); }
-            function onDocumentRequested(action, document) { root.stockDocumentRequested(action, document); }
-            function onArticleSearchRequested(key, query) { root.stockArticleSearchRequested(key, query); }
         }
     }
 
+    function moduleForPage(page) {
+        if (page === "sales" || page.indexOf("sales/") === 0)
+            return "sales";
+        if (page === "purchases" || page.indexOf("purchases/") === 0)
+            return "purchases";
+        if (page === "payments" || page.indexOf("payments/") === 0)
+            return "payments";
+        if (page === "stock" || page.indexOf("stock/") === 0)
+            return "stock";
+        return "";
+    }
+
+    function ensurePage(page) {
+        var supported = ["sales", "sales/new", "purchases", "purchases/new",
+                         "payments", "payments/edit", "stock", "stock/new"];
+        if (supported.indexOf(page) < 0 || visitedPages[page])
+            return;
+        var next = Object.assign({}, visitedPages);
+        next[page] = true;
+        visitedPages = next;
+    }
+
+    function rememberPage(page) {
+        var module = moduleForPage(page);
+        if (!module)
+            return;
+        var next = Object.assign({}, lastModulePages);
+        next[module] = page;
+        lastModulePages = next;
+    }
+
     function showPage(page) {
+        ensurePage(page);
+        rememberPage(page);
         currentPage = page;
         pageRequested(page);
     }
 
-    onPageDataChanged: if (root.sales)
-        root.sales.sourceRows = pageData;
-    onPurchaseRowsChanged: if (root.purchases)
-        root.purchases.sourceRows = purchaseRows;
-    onPaymentRowsChanged: if (root.payments)
-        root.payments.sourceRows = paymentRows;
-    onStockRowsChanged: if (root.stock)
-        root.stock.sourceRows = stockRows;
-    onStockDocumentLinesChanged: if (root.stockDocument)
-        root.stockDocument.sourceRows = stockDocumentLines;
-    onStockArticlesChanged: if (root.stockDocument)
-        root.stockDocument.articles = stockArticles;
+    function openSalesDocument(action, id) {
+        documentAction = action;
+        documentId = id;
+        pendingSalesOpen = true;
+        ensurePage("sales/new");
+        consumeSalesOpen();
+        showPage("sales/new");
+    }
 
-    onNavigationRequested: function (page) {
-        showPage(page);
+    function consumeSalesOpen() {
+        if (!pendingSalesOpen || !document)
+            return;
+        pendingSalesOpen = false;
+        document.openDocument(documentAction, documentId);
+    }
+
+    function openPurchaseDocument(action, id) {
+        purchaseDocumentAction = action;
+        purchaseDocumentId = id;
+        pendingPurchaseOpen = true;
+        ensurePage("purchases/new");
+        consumePurchaseOpen();
+        showPage("purchases/new");
+    }
+
+    function consumePurchaseOpen() {
+        if (!pendingPurchaseOpen || !purchaseDocument)
+            return;
+        pendingPurchaseOpen = false;
+        purchaseDocument.openDocument(purchaseDocumentAction, purchaseDocumentId);
+    }
+
+    function openPayment(action, id, category) {
+        paymentAction = action;
+        paymentId = id;
+        paymentCategory = category;
+        pendingPaymentOpen = true;
+        ensurePage("payments/edit");
+        consumePaymentOpen();
+        showPage("payments/edit");
+    }
+
+    function consumePaymentOpen() {
+        if (!pendingPaymentOpen || !paymentEditor)
+            return;
+        pendingPaymentOpen = false;
+        paymentEditor.openPayment(paymentAction, paymentId, paymentCategory);
+    }
+
+    function openStockDocument(action, id) {
+        stockDocumentAction = action;
+        stockDocumentId = id;
+        pendingStockOpen = true;
+        ensurePage("stock/new");
+        consumeStockOpen();
+        showPage("stock/new");
+    }
+
+    function consumeStockOpen() {
+        if (!pendingStockOpen || !stockDocument)
+            return;
+        pendingStockOpen = false;
+        stockDocument.openDocument(stockDocumentAction, stockDocumentId);
+    }
+
+    function refreshList(page) {
+        var list = page === "sales" ? sales
+                 : page === "purchases" ? purchases
+                 : page === "payments" ? payments
+                 : page === "stock" ? stock : null;
+        if (list && list.backend && !root.previewMode)
+            list.backend.refresh();
+    }
+
+    function editorIsDirty(editor) {
+        return Boolean(editor && typeof editor.hasUnsavedChanges === "function"
+                       && editor.hasUnsavedChanges());
+    }
+
+    function hasUnsavedChanges() {
+        return editorIsDirty(document) || editorIsDirty(purchaseDocument)
+                || editorIsDirty(stockDocument)
+                || Boolean(paymentEditor && paymentEditor.dirty);
+    }
+
+    function requestQuit() {
+        if (hasUnsavedChanges())
+            closeWarning.open();
+        else
+            quitRequested();
+    }
+
+    Connections {
+        target: root.sales
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("dashboard"); }
+        function onActionRequested(action, records) {
+            if (action === "new")
+                root.openSalesDocument("new", 0);
+            else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1)
+                root.openSalesDocument(action === "duplicate" ? "duplicate" : "edit", records[0].id);
+            else
+                root.salesActionRequested(action, records);
+        }
+    }
+    Connections {
+        target: root.purchases
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("dashboard"); }
+        function onActionRequested(action, records) {
+            if (action === "new")
+                root.openPurchaseDocument("new", 0);
+            else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1)
+                root.openPurchaseDocument(action === "duplicate" ? "duplicate" : "edit", records[0].id);
+            else
+                root.purchaseActionRequested(action, records);
+        }
+    }
+    Connections {
+        target: root.document
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("sales"); }
+        function onSaved() { root.refreshList("sales"); }
+        function onValidationRequested() { root.salesDocumentValidationRequested(); }
+    }
+    Connections {
+        target: root.purchaseDocument
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("purchases"); }
+        function onSaved() { root.refreshList("purchases"); }
+        function onValidationRequested() { root.purchaseDocumentValidationRequested(); }
+    }
+    Connections {
+        target: root.payments
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("dashboard"); }
+        function onActionRequested(action, records) {
+            if (action === "new")
+                root.openPayment("new", 0, root.payments.category);
+            else if (["edit", "duplicate"].indexOf(action) >= 0 && records.length === 1)
+                root.openPayment(action, records[0].id, records[0].category);
+            else
+                root.paymentActionRequested(action, records);
+        }
+    }
+    Connections {
+        target: root.paymentEditor
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("payments"); }
+        function onSaved() { root.refreshList("payments"); }
+    }
+    Connections {
+        target: root.stock
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("dashboard"); }
+        function onActionRequested(action, records) {
+            if (action === "new")
+                root.openStockDocument("new", 0);
+            else if (["edit", "open", "duplicate"].indexOf(action) >= 0 && records.length === 1)
+                root.openStockDocument(action === "duplicate" ? "duplicate" : "edit", records[0].id);
+            else
+                root.stockActionRequested(action, records);
+        }
+    }
+    Connections {
+        target: root.stockDocument
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("stock"); }
+        function onSaved() { root.refreshList("stock"); }
+        function onDocumentRequested(action, document) { root.stockDocumentRequested(action, document); }
+        function onArticleSearchRequested(key, query) { root.stockArticleSearchRequested(key, query); }
+    }
+
+    onPageDataChanged: if (root.sales)
+        root.sales.sourceRows = pageData
+    onPurchaseRowsChanged: if (root.purchases)
+        root.purchases.sourceRows = purchaseRows
+    onPaymentRowsChanged: if (root.payments)
+        root.payments.sourceRows = paymentRows
+    onStockRowsChanged: if (root.stock)
+        root.stock.sourceRows = stockRows
+    onStockDocumentLinesChanged: if (root.stockDocument)
+        root.stockDocument.sourceRows = stockDocumentLines
+    onStockArticlesChanged: if (root.stockDocument)
+        root.stockDocument.articles = stockArticles
+    onCurrentPageChanged: {
+        ensurePage(currentPage);
+        rememberPage(currentPage);
+    }
+    onNavigationRequested: function(page) {
+        var destination = lastModulePages[page] || page;
+        showPage(destination);
     }
 
     Connections {
         target: root.titleBar
-        function onCloseRequested() { root.quitRequested(); }
+        function onCloseRequested() { root.requestQuit(); }
         function onMinimizeRequested() { root.minimizeRequested(); }
         function onMaximizeRequested() { root.maximizeRequested(); }
         function onFullScreenRequested() { root.fullScreenRequested(); }
@@ -235,7 +396,7 @@ ShellView {
         target: root.menuBar
         function onCommandTriggered(command) {
             if (command === "quit")
-                root.quitRequested();
+                root.requestQuit();
             else if (command === "sidebar")
                 root.sidebar.collapsed = !root.sidebar.collapsed;
         }
@@ -243,5 +404,15 @@ ShellView {
     Connections {
         target: root.sidebar
         function onNavigate(page) { root.navigationRequested(page); }
+    }
+
+    AzenzDialog {
+        id: closeWarning
+        dialogType: "warning"
+        title: qsTr("Modifications non enregistrées")
+        message: qsTr("Des documents ouverts contiennent des modifications non enregistrées.")
+        supportingMessage: qsTr("Voulez-vous fermer l’application et perdre ces modifications ?")
+        confirmText: qsTr("Fermer sans enregistrer")
+        onAccepted: root.quitRequested()
     }
 }
