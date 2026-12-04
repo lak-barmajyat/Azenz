@@ -19,6 +19,18 @@ ReglementEditorView {
         return Number(option.tierId) === root.selectedTierId
                && !root.allocations.some(function(row) { return row.documentId === option.value; });
     }) : []
+    readonly property var availableDocuments: eligibleDocuments.map(function(option) {
+        return {
+            id: option.value,
+            documentId: option.value,
+            documentCode: option.code,
+            documentType: option.type,
+            date: option.date,
+            total: option.total,
+            paid: option.paid,
+            remaining: option.remaining
+        };
+    })
     readonly property real paymentAmount: numberValue(amountField.text)
     readonly property real allocatedAmount: allocations.reduce(function(sum, row) {
         return sum + Number(row.amount || 0);
@@ -27,6 +39,7 @@ ReglementEditorView {
 
     signal backRequested
     signal saved(int paymentId, string code)
+    signal documentRequested(int documentId, string category)
 
     function hasUnsavedChanges() {
         return dirty;
@@ -37,6 +50,7 @@ ReglementEditorView {
     paymentReadOnly: readOnlyPayment
     tierOptions: backend ? backend.tiers : []
     documentOptions: eligibleDocuments
+    availableDocumentRows: availableDocuments
     allocationRows: allocations
     paymentTotalText: formatMoney(paymentAmount)
     allocatedTotalText: formatMoney(allocatedAmount)
@@ -186,6 +200,18 @@ ReglementEditorView {
     Connections {
         target: root.documentPicker
         function onActivated(index) { root.fillMaximumAllocation(index); }
+    }
+    Connections {
+        target: root.availableDocumentGrid
+        function onRowActivated(document) {
+            root.documentRequested(Number(document.documentId), root.category);
+        }
+    }
+    Connections {
+        target: root.allocationGrid
+        function onRowActivated(document) {
+            root.documentRequested(Number(document.documentId), root.category);
+        }
     }
     Connections { target: root.dateField; function onDateEdited(value) { root.markDirty(); } }
     Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }

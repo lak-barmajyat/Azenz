@@ -29,6 +29,8 @@ ShellView {
     property bool pendingPurchaseOpen: false
     property bool pendingPaymentOpen: false
     property bool pendingStockOpen: false
+    property string salesDocumentReturnPage: "sales"
+    property string purchaseDocumentReturnPage: "purchases"
 
     documentPageTitle: documentAction === "edit" ? qsTr("Modifier le document")
                        : documentAction === "duplicate" ? qsTr("Dupliquer le document")
@@ -191,9 +193,10 @@ ShellView {
         pageRequested(page);
     }
 
-    function openSalesDocument(action, id) {
+    function openSalesDocument(action, id, returnPage) {
         documentAction = action;
         documentId = id;
+        salesDocumentReturnPage = returnPage || "sales";
         pendingSalesOpen = true;
         ensurePage("sales/new");
         consumeSalesOpen();
@@ -207,9 +210,10 @@ ShellView {
         document.openDocument(documentAction, documentId);
     }
 
-    function openPurchaseDocument(action, id) {
+    function openPurchaseDocument(action, id, returnPage) {
         purchaseDocumentAction = action;
         purchaseDocumentId = id;
+        purchaseDocumentReturnPage = returnPage || "purchases";
         pendingPurchaseOpen = true;
         ensurePage("purchases/new");
         consumePurchaseOpen();
@@ -312,14 +316,14 @@ ShellView {
     Connections {
         target: root.document
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("sales"); }
+        function onBackRequested() { root.showPage(root.salesDocumentReturnPage); }
         function onSaved() { root.refreshList("sales"); }
         function onValidationRequested() { root.salesDocumentValidationRequested(); }
     }
     Connections {
         target: root.purchaseDocument
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("purchases"); }
+        function onBackRequested() { root.showPage(root.purchaseDocumentReturnPage); }
         function onSaved() { root.refreshList("purchases"); }
         function onValidationRequested() { root.purchaseDocumentValidationRequested(); }
     }
@@ -341,6 +345,12 @@ ShellView {
         ignoreUnknownSignals: true
         function onBackRequested() { root.showPage("payments"); }
         function onSaved() { root.refreshList("payments"); }
+        function onDocumentRequested(documentId, category) {
+            if (category === "fournisseurs")
+                root.openPurchaseDocument("edit", documentId, "payments/edit");
+            else
+                root.openSalesDocument("edit", documentId, "payments/edit");
+        }
     }
     Connections {
         target: root.stock
