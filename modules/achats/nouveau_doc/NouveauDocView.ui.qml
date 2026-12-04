@@ -569,13 +569,20 @@ Rectangle {
                                     {
                                         key: "description",
                                         title: qsTr("Description"),
-                                        width: Math.max(260, paymentGrid.width - 565),
+                                        width: Math.max(260, paymentGrid.width - 710),
                                         sortable: false
                                     },
                                     {
                                         key: "amountDisplay",
-                                        title: qsTr("Montant"),
+                                        title: qsTr("Montant règlement"),
                                         width: 125,
+                                        alignment: "right",
+                                        sortable: false
+                                    },
+                                    {
+                                        key: "allocatedDisplay",
+                                        title: qsTr("Affecté au document"),
+                                        width: 145,
                                         alignment: "right",
                                         sortable: false
                                     },

@@ -132,6 +132,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                 "lines": self.model.lines,
                 "discount": Decimal(0),
                 "automaticCode": automatic,
+                "userId": None,
             }
         )
 
@@ -264,14 +265,52 @@ class NouveauDocDatabaseTests(unittest.TestCase):
         self.model.saveDocument(self.header)
         self.assertEqual(self.counts(), (1, 1))
 
-    def test_payments_are_not_silently_discarded(self):
+    def test_payment_is_created_and_linked_atomically_with_document(self):
         self.add_line()
-        self.model.addPayment({"description": "Acompte", "amount": "10", "date": "2026-11-14"}, -1)
-        errors = []
-        self.model.saveFailed.connect(errors.append)
-        self.model.saveDocument(self.header)
-        self.assertEqual(errors, ["payments_not_supported"])
-        self.assertEqual(self.counts(), (0, 0))
+        self.assertTrue(
+            self.model.addPayment(
+                {
+                    "code": "VIR-001",
+                    "description": "Acompte",
+                    "amount": "40",
+                    "date": "2026-11-14",
+                    "method": "Virement Bancaire",
+                },
+                -1,
+            )
+        )
+        result = self.model._save({**self.draft(), "payments": self.model.payments, "userId": None})
+        self.assertEqual(self.counts(), (1, 1))
+        with Session(self.engine) as session:
+            document = session.get(DDocuments, result["id"])
+            payment = session.scalar(select(DReglements))
+            allocation = session.scalar(select(DDocumentReglements))
+            self.assertEqual(payment.sens_reglement, "ENTREE")
+            self.assertEqual(payment.reference_piece, "VIR-001")
+            self.assertEqual(allocation.montant_affecte, document.montant_net_ttc)
+            self.assertEqual(payment.montant_restant, Decimal("40") - document.montant_net_ttc)
+            self.assertEqual(document.montant_paye, document.montant_net_ttc)
+            self.assertEqual(document.montant_restant, 0)
+
+        loaded = self.model._query_document(result["id"])
+        self.model._update_document(
+            {
+                **loaded["header"],
+                "editingDocumentId": result["id"],
+                "lines": loaded["lines"],
+                "payments": [],
+                "discount": Decimal(loaded["discount"]),
+                "userId": None,
+            }
+        )
+        with Session(self.engine) as session:
+            document = session.get(DDocuments, result["id"])
+            payment = session.scalar(select(DReglements))
+            self.assertIsNone(session.scalar(select(DDocumentReglements)))
+            self.assertEqual(payment.montant_affecte, 0)
+            self.assertEqual(payment.montant_restant, Decimal("40"))
+            self.assertEqual(document.montant_paye, 0)
+            self.assertEqual(document.montant_restant, document.montant_net_ttc)
 
     def test_load_and_update_existing_document_and_lines(self):
         self.add_line()
@@ -293,6 +332,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                 "editingDocumentId": created["id"],
                 "lines": self.model._lines,
                 "discount": Decimal(0),
+                "userId": None,
             }
         )
         self.assertEqual(updated, created)
@@ -319,6 +359,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                 "lines": loaded["lines"],
                 "discount": Decimal(loaded["discount"]),
                 "automaticCode": True,
+                "userId": None,
             }
         )
         self.assertEqual(created["code"], "FA001")

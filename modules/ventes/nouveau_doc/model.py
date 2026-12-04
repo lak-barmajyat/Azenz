@@ -14,10 +14,15 @@ from sqlalchemy.orm import Session
 from database.models.d_articles import DArticles
 from database.models.d_document_lignes import DDocumentLignes
 from database.models.d_documents import DDocuments
+from database.models.d_reglements import DReglementsSensReglement
 from database.models.d_tiers import DTiers
 from database.models.p_tvas import PTvas
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
+from modules.reglements.document_payments import (
+    load_document_payments,
+    sync_document_payments,
+)
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -78,6 +83,7 @@ class NouveauDocModel(QObject):
         self._document_types: list[dict[str, Any]] = []
         self._lines: list[dict[str, Any]] = []
         self._payments: list[dict[str, Any]] = []
+        self._next_payment_id = -1
         self._discount = Decimal(0)
         self._next_id = 1
         self._search_worker: _LoadThread | None = None
@@ -315,9 +321,10 @@ class NouveauDocModel(QObject):
         header = {**result["header"], "discount": result["discount"]}
         duplicate = bool(result["duplicate"])
         self._lines = result["lines"]
-        self._payments = []
+        self._payments = [] if duplicate else result["payments"]
         self._discount = Decimal(str(result["discount"]))
         self._next_id = len(self._lines) + 1
+        self._next_payment_id = -1
         self._editing_document_id = None if duplicate else int(header["id"])
         self._header_draft = dict(header)
         self._original_state = None if duplicate else self._change_state(header)
@@ -415,6 +422,7 @@ class NouveauDocModel(QObject):
             },
             "discount": str(document.montant_remise),
             "lines": lines,
+            "payments": load_document_payments(session, document_id),
         }
 
     @Property(dict, notify=articleSearchChanged)
@@ -540,6 +548,7 @@ class NouveauDocModel(QObject):
         self.documentCodeChanged.emit()
         self._lines = []
         self._payments = []
+        self._next_payment_id = -1
         self._discount = Decimal(0)
         self._next_id = 1
         self.dataChanged.emit()
@@ -569,6 +578,17 @@ class NouveauDocModel(QObject):
                 }
                 for row in self._lines
             ],
+            "payments": [
+                {
+                    "paymentId": row.get("paymentId"),
+                    "reference": row.get("reference", row.get("code", "")),
+                    "description": row.get("description", ""),
+                    "amount": self._number(row.get("amount", "")),
+                    "date": row.get("date", ""),
+                    "method": row.get("method", ""),
+                }
+                for row in self._payments
+            ],
         }
 
     def _refresh_change_flag(self) -> None:
@@ -579,6 +599,18 @@ class NouveauDocModel(QObject):
         except ValueError:
             changed = True
         self._set_has_changes(changed)
+
+    def _refresh_payment_allocations(self) -> None:
+        available = max(Decimal(0), self._gross_total() - self._discount)
+        for payment in self._payments:
+            amount = self._number(payment.get("amount", 0))
+            allocated = (
+                self._number(payment.get("allocatedAmount", 0))
+                if payment.get("persisted")
+                else min(amount, available)
+            )
+            payment["allocatedAmount"] = float(allocated)
+            available = max(Decimal(0), available - allocated)
 
     @Slot("QVariantMap")
     def updateDraftState(self, header: dict[str, Any]) -> None:
@@ -662,6 +694,7 @@ class NouveauDocModel(QObject):
             self._lines = [line if row["id"] == editing_id else row for row in self._lines]
         else:
             self._lines = [*self._lines, line]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -669,6 +702,7 @@ class NouveauDocModel(QObject):
     @Slot(int)
     def removeLine(self, line_id: int) -> None:
         self._lines = [row for row in self._lines if row["id"] != line_id]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
 
@@ -682,18 +716,32 @@ class NouveauDocModel(QObject):
         except ValueError:
             self.validationFailed.emit("invalid_payment")
             return False
+        existing = next((row for row in self._payments if row["id"] == editing_id), None)
+        if existing and existing.get("persisted"):
+            self.validationFailed.emit("locked_payment")
+            return False
         payment = {
             **values,
-            "id": editing_id if editing_id >= 0 else self._id(),
+            "id": editing_id if existing else self._next_payment_id,
+            "paymentId": None,
+            "persisted": False,
             "amount": float(amount),
+            "allocatedAmount": 0.0,
             "date": payment_date.isoformat(),
             "code": values.get("code", "").strip(),
+            "reference": values.get("code", "").strip(),
             "description": values["description"].strip(),
         }
-        if editing_id >= 0:
+        if existing:
             self._payments = [payment if row["id"] == editing_id else row for row in self._payments]
         else:
             self._payments = [*self._payments, payment]
+            self._next_payment_id -= 1
+        self._refresh_payment_allocations()
+        if payment["allocatedAmount"] <= 0:
+            self._payments = [row for row in self._payments if row["id"] != payment["id"]]
+            self.validationFailed.emit("fully_paid_document")
+            return False
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -701,6 +749,7 @@ class NouveauDocModel(QObject):
     @Slot(int)
     def removePayment(self, payment_id: int) -> None:
         self._payments = [row for row in self._payments if row["id"] != payment_id]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
 
@@ -717,6 +766,7 @@ class NouveauDocModel(QObject):
             self.validationFailed.emit("invalid_discount")
             return False
         self._discount = amount
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -741,9 +791,6 @@ class NouveauDocModel(QObject):
         except (ValueError, TypeError):
             self.validationFailed.emit("invalid_document")
             return
-        if self._payments:
-            self.saveFailed.emit("payments_not_supported")
-            return
         if self._discount > self._gross_total():
             self.validationFailed.emit("invalid_discount")
             return
@@ -753,6 +800,7 @@ class NouveauDocModel(QObject):
                 "date": document_date.isoformat(),
                 "code": header["code"].strip(),
                 "lines": self._lines,
+                "payments": self._payments,
                 "discount": self._discount,
                 "automaticCode": self._editing_document_id is None
                 and header["code"].strip() == self._document_code,
@@ -928,6 +976,13 @@ class NouveauDocModel(QObject):
         document.montant_net_ttc = net
         document.montant_paye = Decimal(0)
         document.montant_restant = net
+        sync_document_payments(
+            session,
+            document,
+            draft.get("payments", []),
+            user_id=draft["userId"],
+            direction=DReglementsSensReglement.ENTREE,
+        )
         # The decorator commits document and lines together, or rolls everything back.
         return {"id": document.id, "code": code}
 
@@ -1058,5 +1113,11 @@ class NouveauDocModel(QObject):
             Decimal("0.000001"), rounding=ROUND_HALF_UP
         )
         document.montant_net_ttc = net
-        document.montant_restant = net - document.montant_paye
+        sync_document_payments(
+            session,
+            document,
+            draft.get("payments", []),
+            user_id=draft["userId"],
+            direction=DReglementsSensReglement.ENTREE,
+        )
         return {"id": document.id, "code": code}

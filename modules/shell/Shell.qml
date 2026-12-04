@@ -207,6 +207,7 @@ ShellView {
         if (!pendingSalesOpen || !document)
             return;
         pendingSalesOpen = false;
+        document.returnToPaymentEditor = salesDocumentReturnPage === "payments/edit";
         document.openDocument(documentAction, documentId);
     }
 
@@ -224,6 +225,7 @@ ShellView {
         if (!pendingPurchaseOpen || !purchaseDocument)
             return;
         pendingPurchaseOpen = false;
+        purchaseDocument.returnToPaymentEditor = purchaseDocumentReturnPage === "payments/edit";
         purchaseDocument.openDocument(purchaseDocumentAction, purchaseDocumentId);
     }
 

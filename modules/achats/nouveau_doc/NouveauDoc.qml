@@ -13,6 +13,7 @@ NouveauDocView {
     property bool opened: false
     property bool baselinePending: false
     property bool draftResolved: false
+    property bool returnToPaymentEditor: false
     // Installed by the Python launcher before loading the frame.
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocAchatsModel !== "undefined" ? nouveauDocAchatsModel : null
@@ -43,6 +44,7 @@ NouveauDocView {
     paymentRows: backend ? backend.payments.map(function (payment) {
         return Object.assign({}, payment, {
             amountDisplay: root.formatMoney(payment.amount),
+            allocatedDisplay: root.formatMoney(payment.allocatedAmount),
             dateDisplay: Qt.formatDate(new Date(payment.date + "T00:00:00"), "dd/MM/yyyy")
         });
     }) : []
@@ -128,6 +130,10 @@ NouveauDocView {
             return qsTr("Choisissez un article et saisissez une quantité, un prix et une TVA valides.");
         case "invalid_payment":
             return qsTr("Saisissez la description, un montant positif et une date valide.");
+        case "locked_payment":
+            return qsTr("Un règlement déjà enregistré doit être modifié depuis la page Règlements.");
+        case "fully_paid_document":
+            return qsTr("Ce document est déjà entièrement couvert par les règlements saisis.");
         case "invalid_article":
             return qsTr("Un article n'existe plus. Recherchez-le à nouveau avant d'enregistrer.");
         case "invalid_discount":
@@ -172,6 +178,10 @@ NouveauDocView {
     }
 
     function editPayment(payment) {
+        if (payment.persisted) {
+            errorMessage = validationMessage("locked_payment");
+            return;
+        }
         editingPaymentId = payment.id;
         paymentsTab.referenceText = payment.code;
         paymentsTab.descriptionText = payment.description;
@@ -268,8 +278,6 @@ NouveauDocView {
         function onSaveFailed(code) {
             if (code === "duplicate_code")
                 root.errorMessage = qsTr("Ce code document existe déjà pour ce type. Choisissez un autre code.");
-            else if (code === "payments_not_supported")
-                root.errorMessage = qsTr("Les règlements ne sont pas encore enregistrables ici. Retirez-les pour enregistrer le document et ses lignes.");
             else if (code === "preview_only")
                 root.errorMessage = qsTr("L'enregistrement n'est pas disponible en mode aperçu.");
             else if (code === "service_unavailable")
@@ -389,7 +397,7 @@ NouveauDocView {
         objectName: "nouveauDocSaved"
         dialogType: "information"
         title: qsTr("Document enregistré")
-        confirmText: qsTr("Retour à la liste")
+        confirmText: root.returnToPaymentEditor ? qsTr("Retour au règlement") : qsTr("Retour à la liste")
         onClosed: root.backRequested()
     }
     ContextMenu {
