@@ -146,5 +146,5 @@ ApplicationWindow {
         onMaximizeRequested: app.toggleMaximize()
         onFullScreenRequested: app.toggleFullScreen()
     }
-    WindowResizeHandles { anchors.fill: parent; targetWindow: app }
+    WindowResizeHandles { anchors.fill: parent; targetWindow: app; animated: true }
 }

@@ -7,6 +7,7 @@ import "../theme"
 C.MenuBar {
     id: root
     property bool dark: false
+    property bool embedded: false
     signal commandTriggered(string command)
     implicitHeight: 32
     delegate: C.MenuBarItem {
@@ -25,7 +26,7 @@ C.MenuBar {
         }
     }
     background: Rectangle {
-        color: root.dark ? "#0B243A" : Colors.surface
+        color: root.embedded ? "transparent" : root.dark ? "#0B243A" : Colors.surface
     }
     DropdownMenu {
         title: qsTr("Fichier")

@@ -42,7 +42,7 @@ Rectangle {
                                      : currentPage === "articles" || currentPage === "families" ? qsTr("Catalogue  >  ") + pageTitle
                                      : pageTitle
     property alias titleBar: titleBar
-    property alias menuBar: menuBar
+    property alias menuBar: titleBar.menuBar
     property alias sidebar: sidebar
     property alias contentFrame: contentFrame
     signal navigationRequested(string page)
@@ -60,15 +60,10 @@ Rectangle {
         WindowTitleBar {
             id: titleBar
             dark: true
+            showMenuBar: true
             title: "AZENZ ERP Desktop v4.2.1 Pro"
             subtitle: root.previewMode ? "| Aperçu des écrans" : ""
             Layout.fillWidth: true
-        }
-        ApplicationMenuBar {
-            id: menuBar
-            dark: true
-            Layout.fillWidth: true
-            Layout.preferredHeight: 28
         }
         RowLayout {
             Layout.fillWidth: true
