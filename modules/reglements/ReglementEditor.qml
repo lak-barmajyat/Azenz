@@ -7,6 +7,8 @@ ReglementEditorView {
     property int paymentId: 0
     property string category: "clients"
     property bool dirty: false
+    property bool draftResolved: false
+    property string savedDraftState: ""
     property bool loadingFields: false
     property bool financialFieldsLocked: false
     property bool readOnlyPayment: false
@@ -30,10 +32,12 @@ ReglementEditorView {
     signal documentRequested(int documentId, string category)
 
     function hasUnsavedChanges() {
+        refreshDirty();
         return dirty;
     }
 
     function discardUnsavedChanges() {
+        draftResolved = true;
         dirty = false;
     }
 
@@ -53,6 +57,8 @@ ReglementEditorView {
         editorAction = action;
         paymentId = id;
         category = paymentCategory;
+        draftResolved = false;
+        savedDraftState = "";
         dirty = false;
         errorMessage = "";
         if (backend)
@@ -69,8 +75,43 @@ ReglementEditorView {
         return model.indexOf(value);
     }
 
+    function draftState() {
+        var normalizedAllocations = allocations.map(function(allocation) {
+            return {
+                documentId: Number(allocation.documentId || 0),
+                amount: currencyUnits(allocation.amount)
+            };
+        }).sort(function(left, right) {
+            return left.documentId - right.documentId;
+        });
+        return JSON.stringify({
+            code: codeField.text.trim(),
+            tierId: Number(tierPicker.currentValue || 0),
+            date: dateField.hasValue ? Qt.formatDate(dateField.value, "yyyy-MM-dd") : "",
+            mode: modePicker.currentText,
+            status: statusPicker.currentText,
+            amount: currencyUnits(amountField.text),
+            reference: referenceField.text.trim(),
+            description: descriptionField.text.trim(),
+            allocations: normalizedAllocations
+        });
+    }
+
+    function captureDraftBaseline() {
+        savedDraftState = draftState();
+        draftResolved = false;
+        dirty = false;
+    }
+
+    function refreshDirty() {
+        if (loadingFields)
+            return;
+        dirty = !draftResolved && savedDraftState !== ""
+                && draftState() !== savedDraftState;
+    }
+
     function markDirty() {
-        if (!loadingFields) dirty = true;
+        refreshDirty();
     }
 
     function numberValue(value) {
@@ -155,7 +196,15 @@ ReglementEditorView {
         allocationAmountField.text = "";
         documentPicker.currentIndex = -1;
         errorMessage = "";
-        dirty = true;
+        refreshDirty();
+    }
+
+    function removeAllocations(documentIds) {
+        allocations = allocations.filter(function(row) {
+            return documentIds.indexOf(row.documentId) < 0;
+        });
+        allocationGrid.selectedIds = [];
+        refreshDirty();
     }
 
     function savePayment() {
@@ -198,8 +247,10 @@ ReglementEditorView {
             root.referenceField.text = payment.reference || "";
             root.descriptionField.text = payment.description || "";
             root.allocations = loadedAllocations;
-            root.loadingFields = false;
-            root.dirty = false;
+            Qt.callLater(function() {
+                root.loadingFields = false;
+                root.captureDraftBaseline();
+            });
         }
         function onLoadFailed(code) { root.errorMessage = qsTr("Impossible de charger le règlement."); }
         function onSaveFailed(code) {
@@ -227,8 +278,16 @@ ReglementEditorView {
         function onRowActivated(document) {
             root.documentRequested(Number(document.documentId), root.category);
         }
+        function onContextMenuRequested(document, x, y) {
+            allocationMenu.targetRecord = document;
+            allocationMenu.popup(root.allocationGrid, x, y);
+        }
     }
-    Connections { target: root.dateField; function onDateEdited(value) { root.markDirty(); } }
+    Connections {
+        target: root.dateField
+        function onDateEdited(value) { root.markDirty(); }
+        function onDateCleared() { root.markDirty(); }
+    }
     Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.statusPicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.amountField; function onTextChanged() { root.markDirty(); } }
@@ -238,18 +297,34 @@ ReglementEditorView {
     Connections {
         target: root.removeAllocationButton
         function onClicked() {
-            root.allocations = root.allocations.filter(function(row) {
-                return root.allocationGrid.selectedIds.indexOf(row.documentId) < 0;
-            });
-            root.allocationGrid.selectedIds = [];
-            root.dirty = true;
+            root.removeAllocations(root.allocationGrid.selectedIds);
         }
     }
     Connections { target: root.saveButton; function onClicked() { root.savePayment(); } }
     Connections {
         target: root.backButton
         function onClicked() {
-            if (root.dirty) discardDialog.open(); else root.backRequested();
+            if (root.hasUnsavedChanges()) discardDialog.open(); else root.backRequested();
+        }
+    }
+    ContextMenu {
+        id: allocationMenu
+        ContextMenuItem {
+            text: qsTr("Ouvrir le document")
+            iconName: "open"
+            onTriggered: root.documentRequested(
+                Number(allocationMenu.targetRecord.documentId), root.category
+            )
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Retirer l’affectation")
+            iconName: "delete"
+            destructive: true
+            enabled: !root.paymentReadOnly
+            onTriggered: root.removeAllocations([
+                Number(allocationMenu.targetRecord.documentId)
+            ])
         }
     }
     AzenzDialog {
@@ -257,6 +332,6 @@ ReglementEditorView {
         dialogType: "warning"
         title: qsTr("Modifications non enregistrées")
         message: qsTr("Abandonner les modifications de ce règlement ?")
-        onAccepted: { root.dirty = false; root.backRequested(); }
+        onAccepted: { root.discardUnsavedChanges(); root.backRequested(); }
     }
 }

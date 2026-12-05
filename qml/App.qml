@@ -135,7 +135,10 @@ ApplicationWindow {
         onStockActionRequested: function (action, records) { app.stockActionRequested(action, records); }
         onStockDocumentRequested: function (action, document) { app.stockDocumentRequested(action, document); }
         onStockArticleSearchRequested: function (key, query) { app.stockArticleSearchRequested(key, query); }
-        onQuitRequested: app.close()
+        onQuitRequested: {
+            app.closeApproved = true;
+            app.close();
+        }
         onMinimizeRequested: app.showMinimized()
         onMaximizeRequested: app.toggleMaximize()
         onFullScreenRequested: app.toggleFullScreen()

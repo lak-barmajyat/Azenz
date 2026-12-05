@@ -138,7 +138,10 @@ NouveauDocView {
         paymentsTab.discountText = String(loadedHeader.discount || 0);
         Qt.callLater(function () {
             root.initializingDocument = false;
-            root.trackDraft();
+            if (root.documentMode === "edit" && root.backend)
+                root.backend.captureDraftBaseline(root.headerDraft());
+            else
+                root.trackDraft();
         });
     }
 
@@ -312,7 +315,7 @@ NouveauDocView {
             root.errorMessage = "";
             if (root.loadedHeader.id) {
                 root.applyLoadedHeader();
-            } else {
+            } else if (root.documentMode === "new") {
                 root.documentType.currentIndex = root.documentTypes.length > 0 ? 0 : -1;
                 root.backend.generateDocumentCode(root.documentType.currentValue || "");
             }
@@ -326,6 +329,8 @@ NouveauDocView {
             root.errorMessage = qsTr("Impossible de charger ce document. Il a peut-être été supprimé.");
         }
         function onDocumentCodeChanged() {
+            if (root.documentMode === "edit")
+                return;
             root.documentCode = root.backend.documentCode;
             if (root.baselinePending && root.backend.documentCode) {
                 root.backend.captureDraftBaseline(root.headerDraft());

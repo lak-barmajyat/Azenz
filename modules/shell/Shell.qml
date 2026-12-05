@@ -225,7 +225,7 @@ ShellView {
         if (module === "purchases")
             return editorIsDirty(purchaseDocument);
         if (module === "payments")
-            return Boolean(paymentEditor && paymentEditor.dirty);
+            return editorIsDirty(paymentEditor);
         if (module === "stock")
             return editorIsDirty(stockDocument);
         return false;
@@ -355,7 +355,7 @@ ShellView {
     function hasUnsavedChanges() {
         return editorIsDirty(document) || editorIsDirty(purchaseDocument)
                 || editorIsDirty(stockDocument)
-                || Boolean(paymentEditor && paymentEditor.dirty);
+                || editorIsDirty(paymentEditor);
     }
 
     function requestQuit() {
