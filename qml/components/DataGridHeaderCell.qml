@@ -24,7 +24,7 @@ C.AbstractButton {
     contentItem: Label {
         text: root.text
         leftPadding: 10
-        rightPadding: root.sortable ? 26 : 10
+        rightPadding: root.sortable ? 40 : 18
         font.pixelSize: 11
         font.weight: Font.DemiBold
         color: root.headerForeground
@@ -32,7 +32,7 @@ C.AbstractButton {
     }
     Icon {
         anchors.right: parent.right
-        anchors.rightMargin: 9
+        anchors.rightMargin: 18
         anchors.verticalCenter: parent.verticalCenter
         name: root.sortDirection === "asc" ? "up" : root.sortDirection === "desc" ? "down" : "sort"
         width: 12

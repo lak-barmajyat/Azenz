@@ -146,6 +146,18 @@ Rectangle {
         next[key] = Math.max(contentWidths[key] || 64, width);
         resizedWidths = next;
     }
+    function scrollHorizontally(event) {
+        var pixelDelta = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y)
+                       ? event.pixelDelta.x : event.pixelDelta.y;
+        var angleDelta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                       ? event.angleDelta.x : event.angleDelta.y;
+        var delta = pixelDelta !== 0 ? pixelDelta : angleDelta / 3;
+        if (delta === 0 || horizontal.contentWidth <= horizontal.width)
+            return;
+        horizontal.contentX = Math.max(0, Math.min(horizontal.contentWidth - horizontal.width,
+                                                   horizontal.contentX - delta));
+        event.accepted = true;
+    }
     function dateNumber(value) {
         if (value instanceof Date)
             return value.getTime();
@@ -226,11 +238,17 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         C.ScrollBar.horizontal: AzenzScrollBar {}
+        WheelHandler {
+            acceptedModifiers: Qt.ShiftModifier
+            target: null
+            onWheel: function (event) { root.scrollHorizontally(event); }
+        }
         DataGridHeader {
             id: gridHeader
             headerBackground: root.headerBackground
             headerForeground: root.headerForeground
-            columns: root.displayColumns
+            columns: root.columns
+            displayColumns: root.displayColumns
             density: root.density
             headerHeight: root.headerHeight
             selectable: root.selectable
@@ -268,6 +286,11 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             onMovementEnded: if (atYEnd && root.rows.length < root.totalCount)
                 root.loadMoreRequested()
+            WheelHandler {
+                acceptedModifiers: Qt.ShiftModifier
+                target: null
+                onWheel: function (event) { root.scrollHorizontally(event); }
+            }
             C.ScrollBar.vertical: AzenzScrollBar {
                 parent: root
                 anchors.right: parent.right
@@ -281,7 +304,8 @@ Rectangle {
                 height: implicitHeight
                 density: root.density
                 record: modelData
-                columns: root.displayColumns
+                columns: root.columns
+                displayColumns: root.displayColumns
                 selectable: root.selectable
                 selected: root.isSelected(modelData)
                 focused: root.activeFocus && root.currentRow === index

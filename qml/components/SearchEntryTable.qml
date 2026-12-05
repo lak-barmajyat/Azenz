@@ -149,6 +149,31 @@ Rectangle {
         resizedWidths = next;
     }
 
+    function scrollHorizontally(event) {
+        var pixelDelta = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y)
+                       ? event.pixelDelta.x : event.pixelDelta.y;
+        var angleDelta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                       ? event.angleDelta.x : event.angleDelta.y;
+        var delta = pixelDelta !== 0 ? pixelDelta : angleDelta / 3;
+        if (delta === 0 || horizontalScroll.contentWidth <= horizontalScroll.width)
+            return;
+        horizontalScroll.contentX = Math.max(0,
+                                             Math.min(horizontalScroll.contentWidth - horizontalScroll.width,
+                                                      horizontalScroll.contentX - delta));
+        event.accepted = true;
+    }
+
+    function beginColumnResize(column) {
+        resizeStartWidth = columnWidth(column);
+        var next = Object.assign({}, resizedWidths);
+        for (var entry of columns) {
+            if (Number(entry.fill) > 0 && next[entry.key] === undefined)
+                next[entry.key] = columnWidth(entry);
+        }
+        next[column.key] = resizeStartWidth;
+        resizedWidths = next;
+    }
+
     function columnWidth(column) {
         var extra = Math.max(0, horizontalScroll.contentWidth - tableWidth);
         var fill = resizedWidths[column.key] === undefined ? Number(column.fill) || 0 : 0;
@@ -271,6 +296,11 @@ Rectangle {
             anchors.bottomMargin: 1
             height: root.horizontalBarHeight
         }
+        WheelHandler {
+            acceptedModifiers: Qt.ShiftModifier
+            target: null
+            onWheel: function (event) { root.scrollHorizontally(event); }
+        }
 
         Column {
             id: tableContent
@@ -343,10 +373,7 @@ Rectangle {
                             ColumnResizeHandle {
                                 anchors.right: parent.right
                                 height: parent.height
-                                onResizeStarted: {
-                                    root.resizeStartWidth = root.columnWidth(headerCell.modelData);
-                                    root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth);
-                                }
+                                onResizeStarted: root.beginColumnResize(headerCell.modelData)
                                 onResizeBy: function(delta) {
                                     root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth + delta);
                                 }
@@ -381,6 +408,11 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 C.ScrollBar.vertical: AzenzScrollBar {}
+                WheelHandler {
+                    acceptedModifiers: Qt.ShiftModifier
+                    target: null
+                    onWheel: function (event) { root.scrollHorizontally(event); }
+                }
 
                 Column {
                     id: bodyRows
