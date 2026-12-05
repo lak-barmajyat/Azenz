@@ -149,6 +149,17 @@ Rectangle {
         resizedWidths = next;
     }
 
+    function beginColumnResize(column) {
+        resizeStartWidth = columnWidth(column);
+        var next = Object.assign({}, resizedWidths);
+        for (var entry of columns) {
+            if (Number(entry.fill) > 0 && next[entry.key] === undefined)
+                next[entry.key] = columnWidth(entry);
+        }
+        next[column.key] = resizeStartWidth;
+        resizedWidths = next;
+    }
+
     function columnWidth(column) {
         var extra = Math.max(0, horizontalScroll.contentWidth - tableWidth);
         var fill = resizedWidths[column.key] === undefined ? Number(column.fill) || 0 : 0;
@@ -334,10 +345,7 @@ Rectangle {
                             ColumnResizeHandle {
                                 anchors.right: parent.right
                                 height: parent.height
-                                onResizeStarted: {
-                                    root.resizeStartWidth = root.columnWidth(headerCell.modelData);
-                                    root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth);
-                                }
+                                onResizeStarted: root.beginColumnResize(headerCell.modelData)
                                 onResizeBy: function(delta) {
                                     root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth + delta);
                                 }
