@@ -18,6 +18,9 @@ lint: qmllint
 
 check: lint
 
+test:
+	@env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software uv run python -m unittest discover -s tests -v
+
 init-database create-database:
 	@uv run python -m database.setup init
 
