@@ -191,7 +191,7 @@ NouveauDocumentView {
         }
     }
     Connections {
-        target: root.validateButton
+        target: root.saveButton
         function onClicked() {
             if (root.backend && !root.previewMode)
                 root.backend.saveDocument(root.draft(), root.editingDocumentId);

@@ -35,6 +35,8 @@ SidebarItem 1.0 SidebarItem.qml
 SearchEntryField 1.0 SearchEntryField.qml
 SearchEntryInlineField 1.0 SearchEntryInlineField.qml
 SearchEntryTable 1.0 SearchEntryTable.qml
+FilterActions 1.0 FilterActions.qml
+DocumentFilterBar 1.0 DocumentFilterBar.qml
 Skeleton 1.0 Skeleton.qml
 StatusBar 1.0 StatusBar.qml
 Toast 1.0 Toast.qml

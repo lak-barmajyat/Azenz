@@ -21,10 +21,10 @@ ListeAchatsView {
     readonly property var backend: typeof listeAchatsModel !== "undefined" ? listeAchatsModel : null
     // qmllint enable unqualified
     property bool loadError: false
-    records: backend ? backend.records : []
-    totalHT: backend ? backend.totals.ht : 0
-    totalVAT: backend ? backend.totals.vat : 0
-    totalTTC: backend ? backend.totals.ttc : 0
+    records: backend ? backend.records.filter(function (row) {
+        return String(row.supplierCode || "").toLowerCase().indexOf(supplierCodeFilter.text.trim().toLowerCase()) >= 0
+                && String(row.supplier || "").toLowerCase().indexOf(supplierFilter.text.trim().toLowerCase()) >= 0;
+    }) : []
     viewState: backend && backend.busy ? "loading" : loadError || !backend ? "error" : "default"
     documentTypes: [
         {
@@ -152,6 +152,8 @@ ListeAchatsView {
     function resetFilters() {
         updatingFilters = true;
         codeFilter.text = "";
+        supplierCodeFilter.text = "";
+        supplierFilter.text = "";
         typeFilter.currentIndex = 0;
         fromDate.hasValue = false;
         fromDate.text = "";
@@ -245,12 +247,6 @@ ListeAchatsView {
         }
     }
     Connections {
-        target: root.newDocumentButton
-        function onClicked() {
-            root.requestAction("new");
-        }
-    }
-    Connections {
         target: root.editButton
         function onClicked() {
             root.requestAction("edit");
@@ -284,12 +280,6 @@ ListeAchatsView {
         target: root.refreshButton
         function onClicked() {
             root.requestAction("refresh");
-        }
-    }
-    Connections {
-        target: root.backButton
-        function onClicked() {
-            root.backRequested();
         }
     }
     Connections {

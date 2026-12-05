@@ -116,7 +116,6 @@ ListeStockView {
         function onPrintCompleted(path) { root.filterError = ""; }
     }
     Connections { target: root.newButton; function onClicked() { root.requestAction("new"); } }
-    Connections { target: root.footerNewButton; function onClicked() { root.requestAction("new"); } }
     Connections { target: root.editButton; function onClicked() { root.requestAction("edit"); } }
     Connections { target: root.deleteButton; function onClicked() { root.requestAction("delete"); } }
     Connections { target: root.duplicateButton; function onClicked() { root.requestAction("duplicate"); } }
@@ -146,7 +145,6 @@ ListeStockView {
             root.applyFilters();
         }
     }
-    Connections { target: root.backButton; function onClicked() { root.backRequested(); } }
     Connections {
         target: root.grid
         function onContextMenuRequested(record, x, y) {
