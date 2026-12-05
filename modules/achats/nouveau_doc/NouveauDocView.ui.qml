@@ -467,7 +467,7 @@ Rectangle {
                                     rowSpacing: 8
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        Layout.preferredWidth: 145
+                                        Layout.preferredWidth: 210
                                         Label {
                                             text: qsTr("Référence")
                                             font.pixelSize: 10
@@ -479,6 +479,7 @@ Rectangle {
                                             SearchEntryField {
                                                 id: reference
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 160
                                                 searchKey: "reference"
                                                 primaryKey: "reference"
                                                 secondaryKey: "description"
