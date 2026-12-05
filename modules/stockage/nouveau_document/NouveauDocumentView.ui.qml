@@ -30,7 +30,7 @@ Rectangle {
     property alias dateField: documentDate
     property alias commentField: comment
     property alias grid: grid
-    property alias validateButton: validate
+    property alias saveButton: save
     property alias backButton: back
     property alias newButton: create
 
@@ -71,12 +71,6 @@ Rectangle {
                     }
                     InputField { width: 115; label: qsTr("Statut"); text: qsTr("Brouillon"); readOnly: true }
                     InputField { id: comment; width: Math.max(250, root.width - 810); label: qsTr("Commentaire"); placeholderText: qsTr("Motif ou référence du mouvement...") }
-                    Column {
-                        width: 100
-                        spacing: 4
-                        Item { height: 16; width: 1 }
-                        AzenzButton { id: validate; text: qsTr("Valider"); iconName: "check"; width: parent.width; enabled: !root.busy }
-                    }
                 }
             }
         }
@@ -89,7 +83,7 @@ Rectangle {
             searchResults: root.articleSearchResults
             searchBusy: root.searchBusy
             selectable: false
-            showRowNumber: false
+            showRowNumber: true
             showTypeIcon: false
             alwaysShowRowActions: true
             actionWidth: 76
@@ -116,7 +110,8 @@ Rectangle {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; size: "compact" }
-            AzenzButton { id: create; objectName: "stockNewDocument"; text: qsTr("Nouveau"); iconName: "add"; size: "compact" }
+            AzenzButton { id: create; objectName: "stockNewDocument"; text: qsTr("Nouveau document"); iconName: "add"; variant: "secondary"; size: "compact" }
+            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; size: "compact"; enabled: !root.busy }
         }
     }
 }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../../qml/controls"
+import "../../qml/components"
 import "../../qml/theme"
 
 Rectangle {
@@ -119,12 +120,11 @@ Rectangle {
             Label { text: qsTr("Commentaire / note").toUpperCase(); font.pixelSize: 10; color: Colors.textSecondary }
             AzenzTextField { id: comment; Layout.fillWidth: true; placeholderText: qsTr("Filtrer par référence bancaire, motif ou libellé...") }
         }
-        RowLayout {
+        FilterActions {
             Layout.row: root.compact ? 2 : 1; Layout.column: root.compact ? 2 : 4
             Layout.fillWidth: true; Layout.alignment: Qt.AlignBottom
-            spacing: 8
-            AzenzButton { text: qsTr("Appliquer"); iconName: "filter"; size: "compact"; Layout.fillWidth: true; onClicked: root.applyRequested() }
-            IconButton { iconName: "refresh"; tooltip: qsTr("Réinitialiser les filtres"); onClicked: root.resetRequested() }
+            onApplyRequested: root.applyRequested()
+            onResetRequested: root.resetRequested()
         }
     }
 }

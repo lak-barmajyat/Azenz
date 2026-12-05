@@ -349,10 +349,8 @@ Rectangle {
                         SearchEntryTable {
                             id: lines
                             objectName: "nouveauDocLines"
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: Math.min(parent.height, implicitHeight)
+                            anchors.fill: parent
+                            showTypeIcon: false
                             columns: root.lineColumns
                             rows: root.articleRows
                             searchResults: root.articleSearchResults
@@ -386,7 +384,7 @@ Rectangle {
                             property var payments: root.paymentRows
                             objectName: "nouveauDocPayments"
                             width: paymentScroll.width
-                            height: implicitHeight
+                            height: Math.max(paymentScroll.height, implicitHeight)
                             property var paymentMethods: [qsTr("Virement Bancaire"), qsTr("Chèque"), qsTr("Traite"), qsTr("Espèces"), qsTr("Carte Bancaire")]
                             property bool editingPayment: false
                             property alias discountText: discount.text
@@ -547,6 +545,7 @@ Rectangle {
                             DataGrid {
                                 id: paymentGrid
                                 Layout.fillWidth: true
+                                Layout.fillHeight: true
                                 Layout.preferredHeight: paymentPanel.payments.length === 0 ? 132 : 70 + paymentPanel.payments.length * 28
                                 Layout.minimumHeight: paymentPanel.payments.length === 0 ? 132 : 126
                                 rows: paymentPanel.payments
