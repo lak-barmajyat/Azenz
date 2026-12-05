@@ -26,8 +26,8 @@ from database.models import (
     PTvas,
     PTypesDocuments,
 )
-from modules.reglements.editor_model import ReglementEditorModel
-from modules.reglements.model import ReglementsModel
+from modules.reglements.liste_reglements.model import ListeReglementsModel
+from modules.reglements.nouveau_reglement.model import NouveauReglementModel
 from modules.ventes.liste_ventes.model import ListeVentesModel
 from modules.ventes.nouveau_doc import NouveauDocModel
 
@@ -335,6 +335,53 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(document.montant_restant, document.montant_net_ttc - Decimal("15"))
             self.assertEqual(payment.montant_restant, Decimal("25"))
 
+    def test_cancelled_payment_does_not_block_document_editing(self):
+        self.add_line()
+        self.assertTrue(
+            self.model.addPayment(
+                {
+                    "code": "REG-2026-0001",
+                    "description": "Acompte annulé",
+                    "amount": "40",
+                    "date": "2026-11-14",
+                    "method": "Virement Bancaire",
+                },
+                -1,
+            )
+        )
+        created = self.model._save(
+            {**self.draft(), "payments": self.model.payments, "userId": None}
+        )
+        with Session(self.engine) as session:
+            payment_id = session.scalar(select(DReglements.id))
+
+        payments_model = ListeReglementsModel()
+        self.addCleanup(payments_model.shutdown)
+        self.assertEqual(payments_model._cancel_payments([payment_id]), 1)
+
+        loaded = self.model._query_document(created["id"])
+        self.assertEqual(loaded["payments"], [])
+        updated = self.model._update_document(
+            {
+                **loaded["header"],
+                "editingDocumentId": created["id"],
+                "lines": loaded["lines"],
+                "payments": loaded["payments"],
+                "discount": Decimal(loaded["discount"]),
+                "userId": None,
+            }
+        )
+        self.assertEqual(updated, created)
+
+        with Session(self.engine) as session:
+            document = session.get(DDocuments, created["id"])
+            payment = session.get(DReglements, payment_id)
+            allocation = session.scalar(select(DDocumentReglements))
+            self.assertEqual(payment.statut_reglement, "ANNULE")
+            self.assertEqual(document.montant_paye, 0)
+            self.assertEqual(document.montant_restant, document.montant_net_ttc)
+            self.assertEqual(allocation.reglement_id, payment_id)
+
     def test_load_and_update_existing_document_and_lines(self):
         self.add_line()
         self.add_line(2, 3)
@@ -425,7 +472,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                     date_document=datetime(2026, 11, 28),
                 )
             )
-        editor = ReglementEditorModel()
+        editor = NouveauReglementModel()
         self.addCleanup(editor.shutdown)
         payload = {
             "id": 0,
@@ -491,7 +538,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(payment.statut_reglement, "IMPUTE_TOTAL")
             self.assertEqual(document.montant_paye, Decimal("100"))
             self.assertEqual(document.montant_restant, Decimal("100"))
-        printable = ReglementsModel()._load_print_payments([created["id"]])
+        printable = ListeReglementsModel()._load_print_payments([created["id"]])
         self.assertEqual(printable[0]["allocations"][0]["documentCode"], "FA-PAYMENT")
         self.assertEqual(printable[0]["allocations"][0]["amount"], Decimal("100"))
 

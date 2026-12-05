@@ -19,7 +19,8 @@ from database.models.d_reglements import DReglements, DReglementsStatutReglement
 from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
-from modules.reglements.printing import render_payments
+from modules.reglements.liste_reglements.printing import render_payments
+from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
 
@@ -34,7 +35,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class ReglementsModel(QObject):
+class ListeReglementsModel(QObject):
     dataChanged = Signal()
     busyChanged = Signal()
     loadFailed = Signal(str)
@@ -207,6 +208,17 @@ class ReglementsModel(QObject):
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         destination = app_data_dir() / "prints" / f"reglements-{timestamp}.pdf"
         self._start("print", lambda: self._create_printout(ids, destination))
+
+    @Slot("QVariantList", "QVariantList")
+    def printTable(self, columns: list[dict[str, Any]], records: list[dict[str, Any]]) -> None:
+        if self.busy or self._closing:
+            return
+        if self._preview:
+            self.printFailed.emit("preview_only")
+            return
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = app_data_dir() / "prints" / f"reglements-liste-{timestamp}.pdf"
+        self._start("print", lambda: self._create_table_printout(columns, records, destination))
 
     @Slot(str, str, str, str, str, str, str, str, str)
     def applyFilters(
@@ -462,6 +474,20 @@ class ReglementsModel(QObject):
         ):
             destination.unlink(missing_ok=True)
             self._logger.exception("Payment PDF generation failed")
+            return "service_unavailable"
+
+    def _create_table_printout(
+        self,
+        columns: list[dict[str, Any]],
+        records: list[dict[str, Any]],
+        destination: Path,
+    ) -> str:
+        try:
+            render_list_report(destination, "Liste des règlements", columns, records)
+            return str(destination)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            destination.unlink(missing_ok=True)
+            self._logger.exception("Payment list PDF generation failed")
             return "service_unavailable"
 
     @with_session()

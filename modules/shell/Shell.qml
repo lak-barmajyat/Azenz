@@ -116,7 +116,7 @@ ShellView {
             anchors.fill: parent
             active: Boolean(root.visitedPages.payments)
             visible: root.currentPage === "payments"
-            source: "../reglements/Reglements.qml"
+            source: "../reglements/liste_reglements/ListeReglements.qml"
             onLoaded: {
                 item.sourceRows = root.paymentRows;
                 item.previewMode = root.previewMode;
@@ -127,7 +127,7 @@ ShellView {
             anchors.fill: parent
             active: Boolean(root.visitedPages["payments/edit"])
             visible: root.currentPage === "payments/edit"
-            source: "../reglements/ReglementEditor.qml"
+            source: "../reglements/nouveau_reglement/NouveauReglement.qml"
             onLoaded: root.consumePaymentOpen()
         }
         Loader {
@@ -225,7 +225,7 @@ ShellView {
         if (module === "purchases")
             return editorIsDirty(purchaseDocument);
         if (module === "payments")
-            return Boolean(paymentEditor && paymentEditor.dirty);
+            return editorIsDirty(paymentEditor);
         if (module === "stock")
             return editorIsDirty(stockDocument);
         return false;
@@ -256,16 +256,20 @@ ShellView {
     }
 
     function navigateModule(module) {
-        if (moduleForPage(currentPage) === module) {
-            if (moduleHasUnsavedChanges(module)) {
-                pendingModuleReset = module;
-                resetModuleWarning.open();
-            } else {
-                resetModule(module);
-            }
+        if (moduleForPage(currentPage) === module)
             return;
-        }
         showPage(lastModulePages[module] || module);
+    }
+
+    function reinitializeModule(module) {
+        if (moduleForPage(currentPage) !== module)
+            return;
+        if (moduleHasUnsavedChanges(module)) {
+            pendingModuleReset = module;
+            resetModuleWarning.open();
+        } else {
+            resetModule(module);
+        }
     }
 
     function openSalesDocument(action, id, returnPage) {
@@ -355,7 +359,7 @@ ShellView {
     function hasUnsavedChanges() {
         return editorIsDirty(document) || editorIsDirty(purchaseDocument)
                 || editorIsDirty(stockDocument)
-                || Boolean(paymentEditor && paymentEditor.dirty);
+                || editorIsDirty(paymentEditor);
     }
 
     function requestQuit() {
@@ -503,6 +507,7 @@ ShellView {
     Connections {
         target: root.sidebar
         function onNavigate(page) { root.navigationRequested(page); }
+        function onReinitializeRequested(page) { root.reinitializeModule(page); }
     }
 
     AzenzDialog {

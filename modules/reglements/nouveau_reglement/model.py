@@ -35,7 +35,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class ReglementEditorModel(QObject):
+class NouveauReglementModel(QObject):
     busyChanged = Signal()
     optionsChanged = Signal()
     paymentLoaded = Signal(dict, list)

@@ -106,7 +106,10 @@ def load_document_payments(session: Session, document_id: int) -> list[dict[str,
             DDocumentReglements.montant_affecte,
         )
         .join(DDocumentReglements, DDocumentReglements.reglement_id == DReglements.id)
-        .where(DDocumentReglements.document_id == document_id)
+        .where(
+            DDocumentReglements.document_id == document_id,
+            DReglements.statut_reglement != DReglementsStatutReglement.ANNULE,
+        )
         .order_by(DReglements.date_reglement, DReglements.id)
     ).all()
     return [
@@ -139,7 +142,9 @@ def sync_document_payments(
     existing_links = list(
         session.scalars(
             select(DDocumentReglements)
+            .join(DReglements, DReglements.id == DDocumentReglements.reglement_id)
             .where(DDocumentReglements.document_id == document.id)
+            .where(DReglements.statut_reglement != DReglementsStatutReglement.ANNULE)
             .order_by(DDocumentReglements.id)
             .with_for_update()
         )
@@ -174,8 +179,11 @@ def sync_document_payments(
         session.flush()
 
     allocated = session.scalar(
-        select(func.coalesce(func.sum(DDocumentReglements.montant_affecte), 0)).where(
-            DDocumentReglements.document_id == document.id
+        select(func.coalesce(func.sum(DDocumentReglements.montant_affecte), 0))
+        .join(DReglements, DReglements.id == DDocumentReglements.reglement_id)
+        .where(
+            DDocumentReglements.document_id == document.id,
+            DReglements.statut_reglement != DReglementsStatutReglement.ANNULE,
         )
     )
     allocated = Decimal(allocated or 0)
