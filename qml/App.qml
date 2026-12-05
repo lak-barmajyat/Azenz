@@ -31,7 +31,10 @@ ApplicationWindow {
     property var stockArticles: []
     property alias sales: shell.sales
     property alias purchases: shell.purchases
-    property bool connected: false
+    // qmllint disable unqualified
+    property bool connected: typeof databaseConnectionMonitor !== "undefined"
+                             && databaseConnectionMonitor.connected
+    // qmllint enable unqualified
     property string currentPage: "dashboard"
     property int visibilityBeforeFullScreen: Window.Windowed
     property var normalBounds: Qt.rect(0, 0, 980, 680)

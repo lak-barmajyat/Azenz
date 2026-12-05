@@ -13,6 +13,7 @@ from modules.stockage.liste_stock import ListeStockModel
 from modules.stockage.nouveau_document import NouveauDocumentModel
 from modules.ventes.liste_ventes.model import ListeVentesModel
 from modules.ventes.nouveau_doc import NouveauDocModel
+from services.connection_monitor import DatabaseConnectionMonitor
 from services.logger import get_logger
 from services.paths import PROJECT_ROOT, QML_DIR
 from services.user_session import UserSession
@@ -23,6 +24,7 @@ def run_application(argv: list[str]) -> int:
     app.setApplicationName("Azenz")
     app.setOrganizationName("LakSoftware")
     engine = QQmlApplicationEngine()
+    connection_monitor = DatabaseConnectionMonitor(engine)
     user_session = UserSession()
     document_model = NouveauDocModel(engine, user_session=user_session)
     purchase_document_model = NouveauDocAchatsModel(engine, user_session=user_session)
@@ -30,6 +32,7 @@ def run_application(argv: list[str]) -> int:
     app.aboutToQuit.connect(document_model.shutdown)
     app.aboutToQuit.connect(purchase_document_model.shutdown)
     app.aboutToQuit.connect(stock_document_model.shutdown)
+    app.aboutToQuit.connect(connection_monitor.shutdown)
     engine.rootContext().setContextProperty("nouveauDocModel", document_model)
     engine.rootContext().setContextProperty("nouveauDocAchatsModel", purchase_document_model)
     engine.rootContext().setContextProperty("nouveauDocumentModel", stock_document_model)
@@ -47,6 +50,7 @@ def run_application(argv: list[str]) -> int:
     engine.rootContext().setContextProperty("listeStockModel", stock_model)
     engine.rootContext().setContextProperty("reglementsModel", payments_model)
     engine.rootContext().setContextProperty("reglementEditorModel", payment_editor_model)
+    engine.rootContext().setContextProperty("databaseConnectionMonitor", connection_monitor)
     app.aboutToQuit.connect(model.shutdown)
     app.aboutToQuit.connect(sales_model.shutdown)
     app.aboutToQuit.connect(purchase_model.shutdown)
@@ -56,5 +60,6 @@ def run_application(argv: list[str]) -> int:
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "App.qml")))
     if not engine.rootObjects():
         raise RuntimeError("Unable to load the application UI")
+    connection_monitor.start()
     get_logger(__name__).info("Azenz started successfully")
     return app.exec()
