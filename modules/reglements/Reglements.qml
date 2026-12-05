@@ -55,7 +55,7 @@ ReglementsView {
         var selected = target || selectedRows();
         if (["edit", "duplicate"].indexOf(action) >= 0 && selected.length !== 1)
             return;
-        if (["delete", "print"].indexOf(action) >= 0 && selected.length === 0)
+        if (action === "delete" && selected.length === 0)
             return;
         if (action === "delete" && !previewMode) {
             pendingCancellation = selected.slice();
@@ -67,10 +67,13 @@ ReglementsView {
             return;
         }
         if (action === "print" && !previewMode && backend) {
-            backend.printPayments(selected.map(function(row) { return row.id; }));
+            if (selected.length)
+                backend.printPayments(selected.map(function(row) { return row.id; }));
+            else
+                backend.printTable(grid.printableColumns(), grid.printableRows());
             return;
         }
-        actionRequested(action, selected);
+        actionRequested(action, action === "print" && !selected.length ? grid.printableRows() : selected);
     }
 
     Component.onCompleted: {

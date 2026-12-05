@@ -119,6 +119,24 @@ Rectangle {
                     + (column.suffix ? " " + column.suffix : "");
         return String(value) + (column.suffix ? " " + column.suffix : "");
     }
+    function printableColumns() {
+        return displayColumns.map(function (column) {
+            return {
+                key: column.key,
+                title: column.title || column.key,
+                width: column.width || 140,
+                alignment: column.alignment || "left"
+            };
+        });
+    }
+    function printableRows() {
+        return displayRows.map(function (record) {
+            var printable = {};
+            for (var column of columns)
+                printable[column.key] = cellText(column, record[column.key]);
+            return printable;
+        });
+    }
     function baseWidth(column) {
         return Math.max(contentWidths[column.key] || 0,
                         resizedWidths[column.key] === undefined ? column.width || 140 : resizedWidths[column.key]);

@@ -72,7 +72,7 @@ Rectangle {
                     iconName: "print"
                     variant: "secondary"
                     size: "compact"
-                    enabled: !root.busy && grid.selectionCount > 0
+                    enabled: !root.busy
                 }
                 AzenzButton {
                     id: exportAction

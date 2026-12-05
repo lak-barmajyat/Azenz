@@ -21,7 +21,7 @@ Use these rules when adding or changing a center frame. The shared shell owns th
 ## Actions and navigation
 
 - On Nouveau document screens, put **Retour** once in the action footer beside the final action and keep it secondary. Listing screens use the sidebar for navigation and the compact grid footer described above.
-- Put creation, selection actions, refresh, print, and export in the page toolbar. The main creation or save action is orange; other actions are secondary. Disable actions that require a selection until a valid row is selected.
+- Put creation, selection actions, refresh, print, and export in the page toolbar. The main creation or save action is orange; other actions are secondary. Disable actions that require a selection until a valid row is selected. **Imprimer** is the exception on listing screens: without a selection it prints the table's current displayed snapshot; with a selection it prints the selected detailed documents.
 - Use the shared filter action pattern above on every filter panel. A document-wide discount has its own Apply action within the discount group.
 - The sidebar is the single module navigation surface. The shell heading reflects the destination. A page-specific Retour action leads to that page's parent; it is not a second sidebar.
 

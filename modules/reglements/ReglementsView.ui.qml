@@ -48,7 +48,7 @@ Rectangle {
                 AzenzButton { id: editButton; text: qsTr("Modifier"); iconName: "edit"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
                 AzenzButton { id: deleteButton; text: qsTr("Annuler"); iconName: "delete"; variant: "danger"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
                 AzenzButton { id: duplicateButton; text: qsTr("Dupliquer"); iconName: "copy"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount === 1 }
-                AzenzButton { id: printButton; text: qsTr("Imprimer"); iconName: "print"; variant: "secondary"; size: "compact"; enabled: !root.busy && grid.selectionCount > 0 }
+                AzenzButton { id: printButton; text: qsTr("Imprimer"); iconName: "print"; variant: "secondary"; size: "compact"; enabled: !root.busy }
                 AzenzButton { id: exportButton; text: qsTr("Exporter Excel"); iconName: "table"; variant: "secondary"; size: "compact"; enabled: !root.busy && root.rows.length > 0 }
                 Item { Layout.fillWidth: true }
                 AzenzButton { id: refreshButton; iconName: "refresh"; variant: "icon"; size: "compact"; tooltip: qsTr("Actualiser"); enabled: !root.busy }
