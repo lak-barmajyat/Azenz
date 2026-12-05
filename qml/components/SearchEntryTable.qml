@@ -15,7 +15,7 @@ Rectangle {
     readonly property var contentWidths: {
         var widths = ({});
         for (var column of columns) {
-            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 30;
+            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 24;
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = displayValue(column, record[column.key]);
@@ -235,9 +235,18 @@ Rectangle {
     }
 
     function beginEdit(row) {
+        if (readOnly || !allowEdit || !row)
+            return false;
         editingRowId = row.id;
         editDraft = Object.assign({}, row);
         editSuggestion = row;
+        return true;
+    }
+
+    function requestEdit(row) {
+        if (!beginEdit(row))
+            return;
+        editRequested(row);
     }
 
     function finishEdit() {
@@ -431,16 +440,15 @@ Rectangle {
                             HoverHandler { id: rowHover }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: root.selectable
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 onClicked: function(mouse) {
                                     if (mouse.button === Qt.RightButton) {
                                         var point = existingRow.mapToItem(root, mouse.x, mouse.y);
                                         root.contextMenuRequested(existingRow.modelData, point.x, point.y);
-                                    } else
+                                    } else if (root.selectable)
                                         root.toggleSelection(existingRow.modelData);
                                 }
-                                onDoubleClicked: root.rowActivated(existingRow.modelData)
+                                onDoubleClicked: root.requestEdit(existingRow.modelData)
                             }
                             Row {
                                 anchors.fill: parent
@@ -556,10 +564,7 @@ Rectangle {
                                         width: 32
                                         height: 32
                                         anchors.verticalCenter: parent.verticalCenter
-                                        onClicked: {
-                                            root.beginEdit(existingRow.modelData);
-                                            root.editRequested(existingRow.modelData);
-                                        }
+                                        onClicked: root.requestEdit(existingRow.modelData)
                                     }
                                     IconButton {
                                         visible: existingRow.editing && !root.readOnly

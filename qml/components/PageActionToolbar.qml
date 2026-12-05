@@ -71,7 +71,7 @@ Rectangle {
                 iconName: "print"
                 variant: "toolbar"
                 size: "compact"
-                enabled: root.allowed("print", root.selectionCount > 0)
+                enabled: root.allowed("print", true)
                 onClicked: root.actionTriggered("print")
             }
             AzenzButton {

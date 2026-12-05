@@ -96,6 +96,46 @@ class PurchaseActionTests(unittest.TestCase):
         self.document_model.updateDraftState(self.header)
         self.assertFalse(self.document_model.hasChanges)
 
+    def test_payment_tab_no_op_does_not_mark_document_changed(self) -> None:
+        self.document_model.applyDiscount("0,00")
+        self.document_model.updateDraftState(self.header)
+        self.assertFalse(self.document_model.hasChanges)
+
+        self.assertTrue(
+            self.document_model.addPayment(
+                {
+                    "description": "Acompte temporaire",
+                    "amount": "10",
+                    "date": "2026-11-21",
+                    "method": "Espèces",
+                },
+                -1,
+            )
+        )
+        self.assertTrue(self.document_model.hasChanges)
+        self.document_model.removePayment(self.document_model.payments[0]["id"])
+        self.document_model.updateDraftState(self.header)
+        self.assertFalse(self.document_model.hasChanges)
+
+        self.assertTrue(
+            self.document_model.linkPayment(
+                {"amount": "8"},
+                {
+                    "paymentId": 42,
+                    "code": "REG-2026-0042",
+                    "description": "Solde disponible",
+                    "amount": 20,
+                    "remaining": 12,
+                    "date": "2026-11-20",
+                    "method": "Virement Bancaire",
+                },
+            )
+        )
+        self.assertTrue(self.document_model.hasChanges)
+        self.document_model.removePayment(42)
+        self.document_model.updateDraftState(self.header)
+        self.assertFalse(self.document_model.hasChanges)
+
     def test_purchase_document_pdf_is_created(self) -> None:
         document = {
             "documentCode": "BC001",

@@ -53,13 +53,20 @@ ListeStockView {
         });
         grid.selectedIds = [];
     }
+    function resetFilters() {
+        codeFilter.text = "";
+        typeFilter.currentIndex = 0;
+        fromDate.hasValue = false;
+        toDate.hasValue = false;
+        applyFilters();
+    }
     function requestAction(action, target) {
         if (busy)
             return;
         var selected = target || selectedRows();
         if (["edit", "duplicate", "open"].indexOf(action) >= 0 && selected.length !== 1)
             return;
-        if (["delete", "print"].indexOf(action) >= 0 && selected.length === 0)
+        if (action === "delete" && selected.length === 0)
             return;
         if (action === "delete") {
             if (backend && !previewMode) {
@@ -70,10 +77,14 @@ ListeStockView {
             return;
         }
         if (action === "print") {
-            if (backend && !previewMode)
-                backend.printDocuments(selected.map(function (row) { return row.id; }));
+            if (backend && !previewMode) {
+                if (selected.length)
+                    backend.printDocuments(selected.map(function (row) { return row.id; }));
+                else
+                    backend.printTable(grid.printableColumns(), grid.printableRows());
+            }
             else
-                actionRequested(action, selected);
+                actionRequested(action, selected.length ? selected : grid.printableRows());
             return;
         }
         if (action === "export") {
@@ -137,13 +148,7 @@ ListeStockView {
     }
     Connections {
         target: root.resetButton
-        function onClicked() {
-            root.codeFilter.text = "";
-            root.typeFilter.currentIndex = 0;
-            root.fromDate.hasValue = false;
-            root.toDate.hasValue = false;
-            root.applyFilters();
-        }
+        function onClicked() { root.resetFilters(); }
     }
     Connections {
         target: root.grid

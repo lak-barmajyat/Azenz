@@ -60,6 +60,15 @@ ColumnLayout {
             onEditRequested: function(row) {
                 root.notify(qsTr("Modification demandée"), row.description);
             }
+            onUpdateRequested: function(row, values, suggestion) {
+                rows = rows.map(function(item) {
+                    return item.id === row.id
+                            ? Object.assign({}, suggestion || {}, values, {id: row.id})
+                            : item;
+                });
+                finishEdit();
+                root.notify(qsTr("Ligne modifiée"), values.description);
+            }
             onRemoveRequested: function(row) {
                 rows = rows.filter(function(item) { return item.id !== row.id; });
             }

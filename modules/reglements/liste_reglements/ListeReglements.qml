@@ -1,18 +1,17 @@
 import QtQuick
 import QtQuick.Dialogs
-import "../../qml/components"
-import "ReglementsSample.js" as Sample
+import "../../../qml/components"
 
-ReglementsView {
+ListeReglementsView {
     id: root
-    objectName: "reglementsScreen"
+    objectName: "listeReglementsScreen"
     property bool previewMode: false
     property var sourceRows: []
     property bool loadError: false
     property var pendingCancellation: []
     readonly property string category: activeTab === 1 ? "fournisseurs" : "clients"
     // qmllint disable unqualified
-    readonly property var backend: typeof reglementsModel !== "undefined" ? reglementsModel : null
+    readonly property var backend: typeof listeReglementsModel !== "undefined" ? listeReglementsModel : null
     // qmllint enable unqualified
 
     signal actionRequested(string action, var records)
@@ -56,7 +55,7 @@ ReglementsView {
         var selected = target || selectedRows();
         if (["edit", "duplicate"].indexOf(action) >= 0 && selected.length !== 1)
             return;
-        if (["delete", "print"].indexOf(action) >= 0 && selected.length === 0)
+        if (action === "delete" && selected.length === 0)
             return;
         if (action === "delete" && !previewMode) {
             pendingCancellation = selected.slice();
@@ -68,10 +67,13 @@ ReglementsView {
             return;
         }
         if (action === "print" && !previewMode && backend) {
-            backend.printPayments(selected.map(function(row) { return row.id; }));
+            if (selected.length)
+                backend.printPayments(selected.map(function(row) { return row.id; }));
+            else
+                backend.printTable(grid.printableColumns(), grid.printableRows());
             return;
         }
-        actionRequested(action, selected);
+        actionRequested(action, action === "print" && !selected.length ? grid.printableRows() : selected);
     }
 
     Component.onCompleted: {
@@ -79,7 +81,7 @@ ReglementsView {
             return;
         applyFilters();
         if (previewMode)
-            backend.setPreviewRecords(sourceRows.length ? sourceRows : Sample.rows.slice());
+            backend.setPreviewRecords(sourceRows);
         else
             backend.refresh();
     }

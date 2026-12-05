@@ -25,7 +25,7 @@ AzenzTextField {
     leadingIcon: inlineMode ? "" : "search"
     clearable: !inlineMode
     leftPadding: inlineMode ? 2 : 34
-    rightPadding: inlineMode ? 2 : 10
+    rightPadding: inlineMode ? 2 : clearable ? 36 : 10
     placeholderTextColor: Colors.textSecondary
     font.italic: inlineMode && text === ""
     background: Rectangle {

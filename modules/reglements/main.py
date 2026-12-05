@@ -12,8 +12,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from database.engine import database
 from database.session import setup_session
-from modules.reglements.editor_model import ReglementEditorModel
-from modules.reglements.model import ReglementsModel
+from modules.reglements.liste_reglements import ListeReglementsModel
+from modules.reglements.nouveau_reglement import NouveauReglementModel
 from services.config import load_config
 from services.logger import setup_logging
 from services.paths import PROJECT_ROOT, QML_DIR
@@ -41,7 +41,7 @@ ApplicationWindow {
     }
     Component {
         id: listFrame
-        Reglements {
+        ListeReglements {
             onBackRequested: Qt.quit()
             onActionRequested: function(action, records) {
                 var opensEditor = ["edit", "duplicate"].indexOf(action) >= 0
@@ -57,7 +57,7 @@ ApplicationWindow {
     }
     Component {
         id: editorFrame
-        ReglementEditor {
+        NouveauReglement {
             Component.onCompleted: openPayment(window.editorAction, window.paymentId,
                                                window.paymentCategory)
             onBackRequested: window.editing = false
@@ -75,10 +75,10 @@ def main() -> int:
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(PROJECT_ROOT))
     engine.addImportPath(str(QML_DIR))
-    model = ReglementsModel(engine)
-    editor_model = ReglementEditorModel(engine)
-    engine.rootContext().setContextProperty("reglementsModel", model)
-    engine.rootContext().setContextProperty("reglementEditorModel", editor_model)
+    model = ListeReglementsModel(engine)
+    editor_model = NouveauReglementModel(engine)
+    engine.rootContext().setContextProperty("listeReglementsModel", model)
+    engine.rootContext().setContextProperty("nouveauReglementModel", editor_model)
     app.aboutToQuit.connect(model.shutdown)
     app.aboutToQuit.connect(editor_model.shutdown)
     try:

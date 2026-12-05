@@ -34,6 +34,10 @@
 - Editable document windows must track unsaved changes and ask for confirmation before
   leaving or replacing a dirty document. Do not prompt after a successful save or when
   nothing changed; use the shared `AzenzDialog` for consistent confirmation.
+- Dirty state must represent a real difference from a captured document baseline. Focus,
+  blur, validation, formatting, or an edit signal carrying the existing value must not
+  mark a document dirty; reverting every value to the baseline must make it clean again.
+  Compare normalized draft values rather than latching a dirty flag on control signals.
 - Disable save/validate actions while their backend operation is busy so one user action
   cannot submit the same document twice.
 

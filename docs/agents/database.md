@@ -35,11 +35,13 @@
 |---|---|
 | `make create-migration` | Autogenerate an Alembic migration. |
 | `make apply-migrations` | Initialize the configured database, apply migrations up to `head`, verify the schema, and ensure a Manager account exists. |
+| `make update-demo-data` | Upsert the demo fixture into the configured development database after an explicit target confirmation. |
 | `make show-current-revision` | Show the currently applied migration revision. |
 | `make show-migration-history` | Display migration history. |
 | `make check-migrations` | Check for pending ORM schema changes. |
 
 - `make apply-migrations` runs `database.setup init`, which calls Alembic `upgrade head`.
+- `make update-demo-data` is development-only and requires the existing demo-user marker. It overwrites rows matching fixture keys in one transaction and preserves rows that exist only in the database.
 - The target database comes from the application's loaded configuration.
 - Development uses local MySQL; production uses the configured remote MySQL server.
 - Always confirm the target database before executing migrations.

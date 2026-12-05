@@ -1,18 +1,20 @@
 import QtQuick
-import "../../qml/components"
+import "../../../qml/components"
 
-ReglementEditorView {
+NouveauReglementView {
     id: root
     property string editorAction: "new"
     property int paymentId: 0
     property string category: "clients"
     property bool dirty: false
+    property bool draftResolved: false
+    property string savedDraftState: ""
     property bool loadingFields: false
     property bool financialFieldsLocked: false
     property bool readOnlyPayment: false
     property var allocations: []
     // qmllint disable unqualified
-    readonly property var backend: typeof reglementEditorModel !== "undefined" ? reglementEditorModel : null
+    readonly property var backend: typeof nouveauReglementModel !== "undefined" ? nouveauReglementModel : null
     // qmllint enable unqualified
     readonly property int selectedTierId: Number(tierPicker.currentValue || 0)
     readonly property var eligibleDocuments: backend ? backend.documents.filter(function(option) {
@@ -27,9 +29,16 @@ ReglementEditorView {
 
     signal backRequested
     signal saved(int paymentId, string code)
+    signal documentRequested(int documentId, string category)
 
     function hasUnsavedChanges() {
+        refreshDirty();
         return dirty;
+    }
+
+    function discardUnsavedChanges() {
+        draftResolved = true;
+        dirty = false;
     }
 
     busy: backend ? backend.busy : false
@@ -48,6 +57,8 @@ ReglementEditorView {
         editorAction = action;
         paymentId = id;
         category = paymentCategory;
+        draftResolved = false;
+        savedDraftState = "";
         dirty = false;
         errorMessage = "";
         if (backend)
@@ -64,21 +75,84 @@ ReglementEditorView {
         return model.indexOf(value);
     }
 
+    function draftState() {
+        var normalizedAllocations = allocations.map(function(allocation) {
+            return {
+                documentId: Number(allocation.documentId || 0),
+                amount: currencyUnits(allocation.amount)
+            };
+        }).sort(function(left, right) {
+            return left.documentId - right.documentId;
+        });
+        return JSON.stringify({
+            code: codeField.text.trim(),
+            tierId: Number(tierPicker.currentValue || 0),
+            date: dateField.hasValue ? Qt.formatDate(dateField.value, "yyyy-MM-dd") : "",
+            mode: modePicker.currentText,
+            status: statusPicker.currentText,
+            amount: currencyUnits(amountField.text),
+            reference: referenceField.text.trim(),
+            description: descriptionField.text.trim(),
+            allocations: normalizedAllocations
+        });
+    }
+
+    function captureDraftBaseline() {
+        savedDraftState = draftState();
+        draftResolved = false;
+        dirty = false;
+    }
+
+    function refreshDirty() {
+        if (loadingFields)
+            return;
+        dirty = !draftResolved && savedDraftState !== ""
+                && draftState() !== savedDraftState;
+    }
+
     function markDirty() {
-        if (!loadingFields) dirty = true;
+        refreshDirty();
     }
 
     function numberValue(value) {
-        var parsed = Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+        if (typeof value === "number")
+            return isFinite(value) ? value : 0;
+        var normalized = String(value || "").trim().replace(/[\s\u00a0\u202f]/g, "");
+        if (!normalized)
+            return 0;
+        if (normalized.indexOf(",") >= 0)
+            normalized = normalized.replace(/\./g, "").replace(",", ".");
+        var parsed = Number(normalized);
         return isFinite(parsed) ? parsed : 0;
+    }
+
+    function currencyUnits(value) {
+        return Math.round(numberValue(value) * 100);
+    }
+
+    function exceedsCurrencyBalance(value, balance) {
+        return currencyUnits(value) > currencyUnits(balance);
+    }
+
+    function boundedAllocation(value, documentBalance, paymentBalance) {
+        return Math.min(
+            numberValue(value), numberValue(documentBalance), numberValue(paymentBalance)
+        );
     }
 
     function formatMoney(value) {
         return Number(value || 0).toLocaleString(Qt.locale("fr_MA"), "f", 2) + " MAD";
     }
 
-    function fillMaximumAllocation(index) {
-        var option = index >= 0 && index < eligibleDocuments.length ? eligibleDocuments[index] : null;
+    function selectedDocument() {
+        var documentId = Number(documentPicker.currentValue || 0);
+        return eligibleDocuments.find(function(option) {
+            return Number(option.value) === documentId;
+        }) || null;
+    }
+
+    function fillMaximumAllocation() {
+        var option = selectedDocument();
         if (!option) {
             allocationAmountField.text = "";
             return;
@@ -92,20 +166,22 @@ ReglementEditorView {
     }
 
     function addAllocation() {
-        var option = documentPicker.currentIndex >= 0 ? eligibleDocuments[documentPicker.currentIndex] : null;
+        var option = selectedDocument();
         var value = numberValue(allocationAmountField.text);
         if (!option || !isFinite(value) || value <= 0) {
             errorMessage = qsTr("Sélectionnez un document et saisissez un montant valide.");
             return;
         }
-        if (value > Number(option.remaining)) {
+        var documentRemaining = numberValue(option.remaining);
+        if (exceedsCurrencyBalance(value, documentRemaining)) {
             errorMessage = qsTr("Le montant dépasse le solde restant du document.");
             return;
         }
-        if (value > unallocatedAmount) {
+        if (exceedsCurrencyBalance(value, unallocatedAmount)) {
             errorMessage = qsTr("Le montant dépasse le solde disponible du règlement.");
             return;
         }
+        value = boundedAllocation(value, documentRemaining, unallocatedAmount);
         allocations = allocations.concat([{
             id: option.value,
             documentId: option.value,
@@ -120,7 +196,15 @@ ReglementEditorView {
         allocationAmountField.text = "";
         documentPicker.currentIndex = -1;
         errorMessage = "";
-        dirty = true;
+        refreshDirty();
+    }
+
+    function removeAllocations(documentIds) {
+        allocations = allocations.filter(function(row) {
+            return documentIds.indexOf(row.documentId) < 0;
+        });
+        allocationGrid.selectedIds = [];
+        refreshDirty();
     }
 
     function savePayment() {
@@ -163,8 +247,10 @@ ReglementEditorView {
             root.referenceField.text = payment.reference || "";
             root.descriptionField.text = payment.description || "";
             root.allocations = loadedAllocations;
-            root.loadingFields = false;
-            root.dirty = false;
+            Qt.callLater(function() {
+                root.loadingFields = false;
+                root.captureDraftBaseline();
+            });
         }
         function onLoadFailed(code) { root.errorMessage = qsTr("Impossible de charger le règlement."); }
         function onSaveFailed(code) {
@@ -176,7 +262,7 @@ ReglementEditorView {
                               : qsTr("Impossible d’enregistrer le règlement.");
         }
         function onPaymentSaved(id, code) {
-            root.dirty = false;
+            root.captureDraftBaseline();
             root.saved(id, code);
             root.backRequested();
         }
@@ -185,9 +271,23 @@ ReglementEditorView {
     Connections { target: root.tierPicker; function onActivated(index) { root.markDirty(); } }
     Connections {
         target: root.documentPicker
-        function onActivated(index) { root.fillMaximumAllocation(index); }
+        function onActivated(index) { root.fillMaximumAllocation(); }
     }
-    Connections { target: root.dateField; function onDateEdited(value) { root.markDirty(); } }
+    Connections {
+        target: root.allocationGrid
+        function onRowActivated(document) {
+            root.documentRequested(Number(document.documentId), root.category);
+        }
+        function onContextMenuRequested(document, x, y) {
+            allocationMenu.targetRecord = document;
+            allocationMenu.popup(root.allocationGrid, x, y);
+        }
+    }
+    Connections {
+        target: root.dateField
+        function onDateEdited(value) { root.markDirty(); }
+        function onDateCleared() { root.markDirty(); }
+    }
     Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.statusPicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.amountField; function onTextChanged() { root.markDirty(); } }
@@ -197,18 +297,34 @@ ReglementEditorView {
     Connections {
         target: root.removeAllocationButton
         function onClicked() {
-            root.allocations = root.allocations.filter(function(row) {
-                return root.allocationGrid.selectedIds.indexOf(row.documentId) < 0;
-            });
-            root.allocationGrid.selectedIds = [];
-            root.dirty = true;
+            root.removeAllocations(root.allocationGrid.selectedIds);
         }
     }
     Connections { target: root.saveButton; function onClicked() { root.savePayment(); } }
     Connections {
         target: root.backButton
         function onClicked() {
-            if (root.dirty) discardDialog.open(); else root.backRequested();
+            if (root.hasUnsavedChanges()) discardDialog.open(); else root.backRequested();
+        }
+    }
+    ContextMenu {
+        id: allocationMenu
+        ContextMenuItem {
+            text: qsTr("Ouvrir le document")
+            iconName: "open"
+            onTriggered: root.documentRequested(
+                Number(allocationMenu.targetRecord.documentId), root.category
+            )
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Retirer l’affectation")
+            iconName: "delete"
+            destructive: true
+            enabled: !root.paymentReadOnly
+            onTriggered: root.removeAllocations([
+                Number(allocationMenu.targetRecord.documentId)
+            ])
         }
     }
     AzenzDialog {
@@ -216,6 +332,6 @@ ReglementEditorView {
         dialogType: "warning"
         title: qsTr("Modifications non enregistrées")
         message: qsTr("Abandonner les modifications de ce règlement ?")
-        onAccepted: { root.dirty = false; root.backRequested(); }
+        onAccepted: { root.discardUnsavedChanges(); root.backRequested(); }
     }
 }

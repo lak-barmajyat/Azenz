@@ -18,7 +18,9 @@ from database.models import (
     Base,
     DArticles,
     DDocumentLignes,
+    DDocumentReglements,
     DDocuments,
+    DReglements,
     DTiers,
     PTvas,
     PTypesDocuments,
@@ -59,7 +61,16 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
         self.session_patch.start()
         self.addCleanup(self.session_patch.stop)
         with Session(self.engine) as session, session.begin():
-            for table in (DDocumentLignes, DDocuments, DArticles, DTiers, PTypesDocuments, PTvas):
+            for table in (
+                DDocumentReglements,
+                DReglements,
+                DDocumentLignes,
+                DDocuments,
+                DArticles,
+                DTiers,
+                PTypesDocuments,
+                PTvas,
+            ):
                 session.execute(delete(table))
             session.add(PTvas(id=1, code_tva="TVA20", nom_tva="TVA 20%", taux=20))
             session.add(
@@ -69,6 +80,7 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
                     nom_type_document="Bon de commande achat",
                     domaine="ACHAT",
                     sens_stock="ENTREE",
+                    impacte_reglement=1,
                     actif=1,
                 )
             )
@@ -122,6 +134,7 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
                 "lines": self.model.lines,
                 "discount": Decimal(0),
                 "automaticCode": automatic,
+                "userId": None,
             }
         )
 
@@ -254,14 +267,34 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
         self.model.saveDocument(self.header)
         self.assertEqual(self.counts(), (1, 1))
 
-    def test_payments_are_not_silently_discarded(self):
+    def test_payment_is_created_and_linked_atomically_with_document(self):
         self.add_line()
-        self.model.addPayment({"description": "Acompte", "amount": "10", "date": "2026-11-14"}, -1)
-        errors = []
-        self.model.saveFailed.connect(errors.append)
-        self.model.saveDocument(self.header)
-        self.assertEqual(errors, ["payments_not_supported"])
-        self.assertEqual(self.counts(), (0, 0))
+        self.assertTrue(
+            self.model.addPayment(
+                {
+                    "code": "VIR-001",
+                    "description": "Acompte",
+                    "amount": "100",
+                    "date": "2026-11-14",
+                    "method": "Virement Bancaire",
+                },
+                -1,
+            )
+        )
+        result = self.model._save({**self.draft(), "payments": self.model.payments, "userId": None})
+        self.assertEqual(self.counts(), (1, 1))
+        with Session(self.engine) as session:
+            document = session.get(DDocuments, result["id"])
+            payment = session.scalar(select(DReglements))
+            allocation = session.scalar(select(DDocumentReglements))
+            self.assertEqual(payment.sens_reglement, "SORTIE")
+            self.assertEqual(payment.reference_piece, "VIR-001")
+            self.assertEqual(allocation.montant_affecte, document.montant_net_ttc)
+            self.assertEqual(payment.montant_restant, Decimal("100") - document.montant_net_ttc)
+            self.assertEqual(document.montant_paye, document.montant_net_ttc)
+            self.assertEqual(document.montant_restant, 0)
+        suggestions = self.model._query_payment_search("description", "Acompte", 1)
+        self.assertEqual([row["paymentId"] for row in suggestions], [payment.id])
 
     def test_load_and_update_existing_document_and_lines(self):
         self.add_line()
@@ -283,6 +316,7 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
                 "editingDocumentId": created["id"],
                 "lines": self.model._lines,
                 "discount": Decimal(0),
+                "userId": None,
             }
         )
         self.assertEqual(updated, created)
@@ -309,6 +343,7 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
                 "lines": loaded["lines"],
                 "discount": Decimal(loaded["discount"]),
                 "automaticCode": True,
+                "userId": None,
             }
         )
         self.assertEqual(created["code"], "BC001")

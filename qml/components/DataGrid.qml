@@ -24,7 +24,7 @@ Rectangle {
         var widths = ({});
         for (var column of columns) {
             var minimum = headerMetrics.advanceWidth(String(column.title || ""))
-                          + (column.sortable === false ? 28 : 50);
+                          + (column.sortable === false ? 24 : 40);
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = cellText(column, record[column.key]);
@@ -118,6 +118,24 @@ Rectangle {
             return value.toLocaleString(Qt.locale("fr_FR"), "f", column.type === "int" ? 0 : 2)
                     + (column.suffix ? " " + column.suffix : "");
         return String(value) + (column.suffix ? " " + column.suffix : "");
+    }
+    function printableColumns() {
+        return displayColumns.map(function (column) {
+            return {
+                key: column.key,
+                title: column.title || column.key,
+                width: column.width || 140,
+                alignment: column.alignment || "left"
+            };
+        });
+    }
+    function printableRows() {
+        return displayRows.map(function (record) {
+            var printable = {};
+            for (var column of columns)
+                printable[column.key] = cellText(column, record[column.key]);
+            return printable;
+        });
     }
     function baseWidth(column) {
         return Math.max(contentWidths[column.key] || 0,

@@ -9,6 +9,8 @@ C.AbstractButton {
     property bool active: false
     property bool collapsed: false
     property real iconRotation: 0
+    property bool doubleClickStartedActive: false
+    signal doubleClickedWhileActive
     implicitWidth: collapsed ? 40 : 208
     implicitHeight: 36
     hoverEnabled: true
@@ -16,6 +18,23 @@ C.AbstractButton {
     clip: true
     Accessible.name: text
     Keys.onReturnPressed: clicked()
+    onPressedChanged: {
+        if (!pressed)
+            return;
+        if (!doubleClickWindow.running)
+            doubleClickStartedActive = active;
+        doubleClickWindow.restart();
+    }
+    onDoubleClicked: {
+        doubleClickWindow.stop();
+        if (doubleClickStartedActive)
+            doubleClickedWhileActive();
+    }
+    Timer {
+        id: doubleClickWindow
+        interval: Qt.styleHints.mouseDoubleClickInterval
+        onTriggered: root.doubleClickStartedActive = false
+    }
     background: Rectangle {
         radius: 4
         color: root.active ? Colors.accent : root.hovered ? Colors.navHover : "transparent"

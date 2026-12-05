@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, QThread, Signal, Slot
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -35,7 +35,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class ReglementEditorModel(QObject):
+class NouveauReglementModel(QObject):
     busyChanged = Signal()
     optionsChanged = Signal()
     paymentLoaded = Signal(dict, list)
@@ -190,10 +190,12 @@ class ReglementEditorModel(QObject):
                     PTypesDocuments.actif == 1,
                     PTypesDocuments.impacte_reglement == 1,
                     PTypesDocuments.domaine == ("ACHAT" if tier_type == "FOURNISSEUR" else "VENTE"),
-                    or_(DDocuments.montant_restant > 0, DDocuments.id.in_(allocated_ids)),
                 )
                 .order_by(DDocuments.date_document.desc())
             ).all()
+        )
+        active_amounts = self._active_document_allocations(
+            session, [document.id for document in documents]
         )
         last_code = session.scalar(
             select(DReglements.code_reglement).order_by(DReglements.id.desc()).limit(1)
@@ -207,7 +209,17 @@ class ReglementEditorModel(QObject):
         )
         document_options = []
         for document in documents:
-            available = document.montant_restant + existing_amounts.get(document.id, Decimal(0))
+            active_amount = max(
+                active_amounts.get(document.id, Decimal(0)),
+                Decimal(document.montant_paye or 0),
+            )
+            available = (
+                document.montant_net_ttc
+                - active_amount
+                + existing_amounts.get(document.id, Decimal(0))
+            )
+            if available <= 0 and document.id not in allocated_ids:
+                continue
             document_options.append(
                 {
                     "text": f"{document.code_document} - {available:.2f} MAD",
@@ -218,7 +230,7 @@ class ReglementEditorModel(QObject):
                     "type": document.nom_type_document,
                     "date": document.date_document.strftime("%d/%m/%Y"),
                     "total": float(document.montant_net_ttc),
-                    "paid": float(document.montant_paye),
+                    "paid": float(active_amount),
                 }
             )
         payment_data = {
@@ -366,17 +378,24 @@ class ReglementEditorModel(QObject):
         }
         if len(documents) != len(document_ids):
             raise ValueError("invalid_document")
-        for document_id, previous_amount in previous_by_document.items():
+        active_amounts = self._active_document_allocations(
+            session, document_ids, excluding_payment_id=payment_id
+        )
+        for document_id in document_ids:
             document = documents[document_id]
-            if document.montant_paye < previous_amount:
-                raise ValueError("invalid_balance")
-            document.montant_paye -= previous_amount
-            document.montant_restant = document.montant_net_ttc - document.montant_paye
-        for document_id, allocated in allocation_by_document.items():
-            document = documents[document_id]
-            if document.tier_id != tier_id or allocated > document.montant_restant:
+            allocated = allocation_by_document.get(document_id, Decimal(0))
+            cached_without_current = max(
+                Decimal(0),
+                Decimal(document.montant_paye or 0)
+                - previous_by_document.get(document_id, Decimal(0)),
+            )
+            already_allocated = max(
+                active_amounts.get(document_id, Decimal(0)), cached_without_current
+            )
+            available = document.montant_net_ttc - already_allocated
+            if document.tier_id != tier_id or allocated > available:
                 raise ValueError("invalid_allocation")
-            document.montant_paye += allocated
+            document.montant_paye = already_allocated + allocated
             document.montant_restant = document.montant_net_ttc - document.montant_paye
 
         if payment is None:
@@ -428,6 +447,34 @@ class ReglementEditorModel(QObject):
             for document_id, allocated in allocation_by_document.items()
         )
         return {"id": payment.id, "code": payment.code_reglement}
+
+    @staticmethod
+    def _active_document_allocations(
+        session: Session,
+        document_ids: list[int],
+        *,
+        excluding_payment_id: int = 0,
+    ) -> dict[int, Decimal]:
+        if not document_ids:
+            return {}
+        statement = (
+            select(
+                DDocumentReglements.document_id,
+                func.coalesce(func.sum(DDocumentReglements.montant_affecte), 0),
+            )
+            .join(DReglements, DReglements.id == DDocumentReglements.reglement_id)
+            .where(
+                DDocumentReglements.document_id.in_(document_ids),
+                DReglements.statut_reglement != DReglementsStatutReglement.ANNULE,
+            )
+            .group_by(DDocumentReglements.document_id)
+        )
+        if excluding_payment_id:
+            statement = statement.where(DDocumentReglements.reglement_id != excluding_payment_id)
+        return {
+            int(document_id): Decimal(amount)
+            for document_id, amount in session.execute(statement).all()
+        }
 
     @classmethod
     def _mode_label(cls, value: str | None) -> str:
