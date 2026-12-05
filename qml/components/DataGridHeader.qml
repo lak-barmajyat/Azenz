@@ -5,6 +5,7 @@ import "../theme"
 Row {
     id: root
     property var columns: []
+    property var displayColumns: columns
     property bool selectable: true
     property int selectionState: Qt.Unchecked
     property int sortColumn: -1
@@ -33,7 +34,7 @@ Row {
             required property var modelData
             required property int index
             text: modelData.title
-            width: modelData.width || 140
+            width: root.displayColumns[index].width || 140
             height: root.height
             alignment: modelData.alignment || "left"
             headerBackground: root.headerBackground

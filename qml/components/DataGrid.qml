@@ -24,7 +24,7 @@ Rectangle {
         var widths = ({});
         for (var column of columns) {
             var minimum = headerMetrics.advanceWidth(String(column.title || ""))
-                          + (column.sortable === false ? 24 : 40);
+                          + (column.sortable === false ? 28 : 50);
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = cellText(column, record[column.key]);
@@ -212,7 +212,8 @@ Rectangle {
             id: gridHeader
             headerBackground: root.headerBackground
             headerForeground: root.headerForeground
-            columns: root.displayColumns
+            columns: root.columns
+            displayColumns: root.displayColumns
             density: root.density
             headerHeight: root.headerHeight
             selectable: root.selectable
@@ -263,7 +264,8 @@ Rectangle {
                 height: implicitHeight
                 density: root.density
                 record: modelData
-                columns: root.displayColumns
+                columns: root.columns
+                displayColumns: root.displayColumns
                 selectable: root.selectable
                 selected: root.isSelected(modelData)
                 focused: root.activeFocus && root.currentRow === index

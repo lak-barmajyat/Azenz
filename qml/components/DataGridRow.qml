@@ -6,12 +6,13 @@ Rectangle {
     id: root
     property var record: ({})
     property var columns: []
+    property var displayColumns: columns
     property string density: Theme.densityFor(parent)
     property bool selected: false
     property bool focused: false
     property int focusedColumn: -1
     property bool selectable: true
-    readonly property var wrapColumn: columns.find(function (column) {
+    readonly property var wrapColumn: displayColumns.find(function (column) {
         return column.wrap === true || column.key === "description" || column.key === "designation";
     }) || null
     signal selectionToggled
@@ -60,7 +61,7 @@ Rectangle {
             DataGridCell {
                 required property var modelData
                 required property int index
-                width: modelData.width || 140
+                width: root.displayColumns[index].width || 140
                 height: root.height
                 value: root.record[modelData.key]
                 wrapText: root.wrapColumn !== null && root.wrapColumn.key === modelData.key

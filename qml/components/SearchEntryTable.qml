@@ -15,7 +15,7 @@ Rectangle {
     readonly property var contentWidths: {
         var widths = ({});
         for (var column of columns) {
-            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 24;
+            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 30;
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = displayValue(column, record[column.key]);
