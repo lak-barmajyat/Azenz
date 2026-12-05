@@ -210,9 +210,18 @@ Rectangle {
     }
 
     function beginEdit(row) {
+        if (readOnly || !allowEdit || !row)
+            return false;
         editingRowId = row.id;
         editDraft = Object.assign({}, row);
         editSuggestion = row;
+        return true;
+    }
+
+    function requestEdit(row) {
+        if (!beginEdit(row))
+            return;
+        editRequested(row);
     }
 
     function finishEdit() {
@@ -407,7 +416,7 @@ Rectangle {
                                     } else if (root.selectable)
                                         root.toggleSelection(existingRow.modelData);
                                 }
-                                onDoubleClicked: root.rowActivated(existingRow.modelData)
+                                onDoubleClicked: root.requestEdit(existingRow.modelData)
                             }
                             Row {
                                 anchors.fill: parent
@@ -523,10 +532,7 @@ Rectangle {
                                         width: 32
                                         height: 32
                                         anchors.verticalCenter: parent.verticalCenter
-                                        onClicked: {
-                                            root.beginEdit(existingRow.modelData);
-                                            root.editRequested(existingRow.modelData);
-                                        }
+                                        onClicked: root.requestEdit(existingRow.modelData)
                                     }
                                     IconButton {
                                         visible: existingRow.editing && !root.readOnly

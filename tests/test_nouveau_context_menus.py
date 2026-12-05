@@ -14,6 +14,17 @@ class NouveauContextMenuTests(unittest.TestCase):
         self.assertIn("root.contextMenuRequested(existingRow.modelData", source)
         self.assertIn("else if (root.selectable)", source)
 
+    def test_search_entry_table_double_click_starts_guarded_edit(self) -> None:
+        source = self.source("qml/components/SearchEntryTable.qml")
+        self.assertIn("function requestEdit(row)", source)
+        self.assertIn("if (readOnly || !allowEdit || !row)", source)
+        self.assertIn("onDoubleClicked: root.requestEdit(existingRow.modelData)", source)
+        self.assertIn("onClicked: root.requestEdit(existingRow.modelData)", source)
+
+    def test_stock_line_updates_keep_edited_values(self) -> None:
+        source = self.source("modules/stockage/nouveau_document/NouveauDocument.qml")
+        self.assertIn("Object.assign({}, record || {}, suggestion || {}, values || {})", source)
+
     def test_sales_and_purchase_lines_offer_basic_actions(self) -> None:
         for module in ("ventes", "achats"):
             source = self.source(f"modules/{module}/nouveau_doc/NouveauDoc.qml")

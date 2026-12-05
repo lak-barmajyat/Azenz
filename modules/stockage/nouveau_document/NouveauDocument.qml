@@ -109,7 +109,7 @@ NouveauDocumentView {
         formError = "";
     }
     function saveLine(values, record, suggestion) {
-        var merged = Object.assign({}, record || {}, values || {}, suggestion || {});
+        var merged = Object.assign({}, record || {}, suggestion || {}, values || {});
         if (!validLine(merged)) {
             var finalCount = ["AJUSTEMENT", "INVENTAIRE"].indexOf(selectedMovementType()) >= 0;
             formError = finalCount
