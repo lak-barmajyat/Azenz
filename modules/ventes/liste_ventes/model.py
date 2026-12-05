@@ -19,6 +19,7 @@ from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.ventes.document_printing import render_sales_documents
+from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
 
@@ -227,6 +228,22 @@ class ListeVentesModel(QObject):
         self.busyChanged.emit()
         self._print_worker.start()
 
+    @Slot("QVariantList", "QVariantList")
+    def printTable(self, columns: list[dict[str, Any]], records: list[dict[str, Any]]) -> None:
+        if self.busy or self._closing:
+            return
+        if self._preview:
+            self.printFailed.emit("preview_only")
+            return
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = app_data_dir() / "prints" / f"ventes-liste-{timestamp}.pdf"
+        self._print_worker = _LoadThread(
+            lambda: self._create_table_printout(columns, records, destination), self
+        )
+        self._print_worker.finished.connect(self._complete_print)
+        self.busyChanged.emit()
+        self._print_worker.start()
+
     @Slot()
     def _complete_print(self) -> None:
         worker = self._print_worker
@@ -270,6 +287,20 @@ class ListeVentesModel(QObject):
         ):
             destination.unlink(missing_ok=True)
             self._logger.exception("Sales document PDF generation failed")
+            return None
+
+    def _create_table_printout(
+        self,
+        columns: list[dict[str, Any]],
+        records: list[dict[str, Any]],
+        destination: Path,
+    ) -> list[dict[str, Any]] | None:
+        try:
+            render_list_report(destination, "Liste des ventes", columns, records)
+            return [{"path": str(destination)}]
+        except (OSError, RuntimeError, TypeError, ValueError):
+            destination.unlink(missing_ok=True)
+            self._logger.exception("Sales list PDF generation failed")
             return None
 
     @with_session()

@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../qml/components"
-import "../../qml/controls"
-import "../../qml/theme"
+import "../../../qml/components"
+import "../../../qml/controls"
+import "../../../qml/theme"
 
 Rectangle {
     id: root
@@ -136,7 +136,7 @@ Rectangle {
                 {key: "remaining", title: qsTr("RESTE DOC"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
                 {key: "amount", title: qsTr("AFFECTÉ"), type: "currency", suffix: "MAD", alignment: "right", width: Math.max(125, allocationGrid.width - 855)}
             ]
-            footerSummary: qsTr("%1 affectation(s)").arg(root.allocationRows.length)
+            footerSummary: qsTr("%1 affectation(s) • Double-cliquez pour ouvrir").arg(root.allocationRows.length)
         }
 
         RowLayout {

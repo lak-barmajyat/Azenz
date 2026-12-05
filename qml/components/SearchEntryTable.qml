@@ -15,7 +15,7 @@ Rectangle {
     readonly property var contentWidths: {
         var widths = ({});
         for (var column of columns) {
-            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 30;
+            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 24;
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = displayValue(column, record[column.key]);
@@ -149,6 +149,20 @@ Rectangle {
         resizedWidths = next;
     }
 
+    function scrollHorizontally(event) {
+        var pixelDelta = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y)
+                       ? event.pixelDelta.x : event.pixelDelta.y;
+        var angleDelta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                       ? event.angleDelta.x : event.angleDelta.y;
+        var delta = pixelDelta !== 0 ? pixelDelta : angleDelta / 3;
+        if (delta === 0 || horizontalScroll.contentWidth <= horizontalScroll.width)
+            return;
+        horizontalScroll.contentX = Math.max(0,
+                                             Math.min(horizontalScroll.contentWidth - horizontalScroll.width,
+                                                      horizontalScroll.contentX - delta));
+        event.accepted = true;
+    }
+
     function beginColumnResize(column) {
         resizeStartWidth = columnWidth(column);
         var next = Object.assign({}, resizedWidths);
@@ -221,9 +235,18 @@ Rectangle {
     }
 
     function beginEdit(row) {
+        if (readOnly || !allowEdit || !row)
+            return false;
         editingRowId = row.id;
         editDraft = Object.assign({}, row);
         editSuggestion = row;
+        return true;
+    }
+
+    function requestEdit(row) {
+        if (!beginEdit(row))
+            return;
+        editRequested(row);
     }
 
     function finishEdit() {
@@ -272,6 +295,11 @@ Rectangle {
             anchors.rightMargin: 1
             anchors.bottomMargin: 1
             height: root.horizontalBarHeight
+        }
+        WheelHandler {
+            acceptedModifiers: Qt.ShiftModifier
+            target: null
+            onWheel: function (event) { root.scrollHorizontally(event); }
         }
 
         Column {
@@ -380,6 +408,11 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 C.ScrollBar.vertical: AzenzScrollBar {}
+                WheelHandler {
+                    acceptedModifiers: Qt.ShiftModifier
+                    target: null
+                    onWheel: function (event) { root.scrollHorizontally(event); }
+                }
 
                 Column {
                     id: bodyRows
@@ -407,16 +440,15 @@ Rectangle {
                             HoverHandler { id: rowHover }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: root.selectable
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 onClicked: function(mouse) {
                                     if (mouse.button === Qt.RightButton) {
                                         var point = existingRow.mapToItem(root, mouse.x, mouse.y);
                                         root.contextMenuRequested(existingRow.modelData, point.x, point.y);
-                                    } else
+                                    } else if (root.selectable)
                                         root.toggleSelection(existingRow.modelData);
                                 }
-                                onDoubleClicked: root.rowActivated(existingRow.modelData)
+                                onDoubleClicked: root.requestEdit(existingRow.modelData)
                             }
                             Row {
                                 anchors.fill: parent
@@ -532,10 +564,7 @@ Rectangle {
                                         width: 32
                                         height: 32
                                         anchors.verticalCenter: parent.verticalCenter
-                                        onClicked: {
-                                            root.beginEdit(existingRow.modelData);
-                                            root.editRequested(existingRow.modelData);
-                                        }
+                                        onClicked: root.requestEdit(existingRow.modelData)
                                     }
                                     IconButton {
                                         visible: existingRow.editing && !root.readOnly

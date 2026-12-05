@@ -175,7 +175,7 @@ ListeAchatsView {
         var selected = target || selectedRecords;
         if (["edit", "duplicate", "open"].indexOf(action) >= 0 && selected.length !== 1)
             return;
-        if (["delete", "print"].indexOf(action) >= 0 && selected.length === 0)
+        if (action === "delete" && selected.length === 0)
             return;
         if (action === "delete") {
             pendingDelete = selected.slice();
@@ -188,11 +188,12 @@ ListeAchatsView {
         }
         if (action === "print") {
             if (previewMode) {
-                actionRequested(action, selected);
+                actionRequested(action, selected.length ? selected : grid.printableRows());
             } else if (backend) {
-                backend.printDocuments(selected.map(function (record) {
-                    return record.id;
-                }));
+                if (selected.length)
+                    backend.printDocuments(selected.map(function (record) { return record.id; }));
+                else
+                    backend.printTable(grid.printableColumns(), grid.printableRows());
             }
             return;
         }

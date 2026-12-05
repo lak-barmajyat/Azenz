@@ -24,7 +24,7 @@ Rectangle {
         var widths = ({});
         for (var column of columns) {
             var minimum = headerMetrics.advanceWidth(String(column.title || ""))
-                          + (column.sortable === false ? 28 : 50);
+                          + (column.sortable === false ? 24 : 40);
             var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
             for (var record of rows) {
                 var value = cellText(column, record[column.key]);
@@ -119,6 +119,24 @@ Rectangle {
                     + (column.suffix ? " " + column.suffix : "");
         return String(value) + (column.suffix ? " " + column.suffix : "");
     }
+    function printableColumns() {
+        return displayColumns.map(function (column) {
+            return {
+                key: column.key,
+                title: column.title || column.key,
+                width: column.width || 140,
+                alignment: column.alignment || "left"
+            };
+        });
+    }
+    function printableRows() {
+        return displayRows.map(function (record) {
+            var printable = {};
+            for (var column of columns)
+                printable[column.key] = cellText(column, record[column.key]);
+            return printable;
+        });
+    }
     function baseWidth(column) {
         return Math.max(contentWidths[column.key] || 0,
                         resizedWidths[column.key] === undefined ? column.width || 140 : resizedWidths[column.key]);
@@ -127,6 +145,18 @@ Rectangle {
         var next = Object.assign({}, resizedWidths);
         next[key] = Math.max(contentWidths[key] || 64, width);
         resizedWidths = next;
+    }
+    function scrollHorizontally(event) {
+        var pixelDelta = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y)
+                       ? event.pixelDelta.x : event.pixelDelta.y;
+        var angleDelta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                       ? event.angleDelta.x : event.angleDelta.y;
+        var delta = pixelDelta !== 0 ? pixelDelta : angleDelta / 3;
+        if (delta === 0 || horizontal.contentWidth <= horizontal.width)
+            return;
+        horizontal.contentX = Math.max(0, Math.min(horizontal.contentWidth - horizontal.width,
+                                                   horizontal.contentX - delta));
+        event.accepted = true;
     }
     function dateNumber(value) {
         if (value instanceof Date)
@@ -208,6 +238,11 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         C.ScrollBar.horizontal: AzenzScrollBar {}
+        WheelHandler {
+            acceptedModifiers: Qt.ShiftModifier
+            target: null
+            onWheel: function (event) { root.scrollHorizontally(event); }
+        }
         DataGridHeader {
             id: gridHeader
             headerBackground: root.headerBackground
@@ -251,6 +286,11 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             onMovementEnded: if (atYEnd && root.rows.length < root.totalCount)
                 root.loadMoreRequested()
+            WheelHandler {
+                acceptedModifiers: Qt.ShiftModifier
+                target: null
+                onWheel: function (event) { root.scrollHorizontally(event); }
+            }
             C.ScrollBar.vertical: AzenzScrollBar {
                 parent: root
                 anchors.right: parent.right

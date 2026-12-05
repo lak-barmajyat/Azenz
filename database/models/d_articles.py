@@ -10,7 +10,6 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     String,
-    Text,
     text,
 )
 from sqlalchemy.dialects.mysql import BIGINT, TINYINT
@@ -94,7 +93,6 @@ class DArticles(Base):
     date_creation: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
-    description: Mapped[Optional[str]] = mapped_column(Text)
     famille_id: Mapped[Optional[int]] = mapped_column(BIGINT(unsigned=True))
     unite: Mapped[Optional[str]] = mapped_column(String(30))
     tva_id: Mapped[Optional[int]] = mapped_column(BIGINT(unsigned=True))

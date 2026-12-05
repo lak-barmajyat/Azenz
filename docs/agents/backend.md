@@ -16,6 +16,18 @@ Applies to Python code in feature windows, especially `model.py`.
 - QML handles visual feedback (toasts, dialogs, loading indicators).
 - Never manipulate QML UI elements directly from Python.
 
+## List Printing
+- Every listing module, including Ventes, Achats, Stockage, Règlements, and future
+  list screens, must support **Imprimer** when no row is selected.
+- With selected rows, preserve the module's detailed document-print behavior. With no
+  selection, create a PDF of the table exactly as currently displayed: active filters,
+  current sort order, visible columns, and formatted cell values.
+- Use `DataGrid.printableColumns()` and `DataGrid.printableRows()` for the displayed
+  snapshot and `services.list_printing.render_list_report` for the shared PDF layout.
+  Do not duplicate a table-report renderer inside individual modules.
+- Keep the print action enabled while the list is idle, including for an empty result;
+  an empty report still contains the displayed column headers.
+
 ## Authenticated User
 - Models that create attributed business records receive the shared
   `services.user_session.UserSession` from the application bootstrap.

@@ -20,6 +20,7 @@ from database.models.d_stock import DStock
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.stockage.document_printing import render_stock_documents
+from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
 
@@ -177,6 +178,17 @@ class ListeStockModel(QObject):
         destination = app_data_dir() / "prints" / f"stockage-{timestamp}.pdf"
         self._start("print", lambda: self._create_printout(ids, destination))
 
+    @Slot("QVariantList", "QVariantList")
+    def printTable(self, columns: list[dict[str, Any]], records: list[dict[str, Any]]) -> None:
+        if self.busy or self._closing:
+            return
+        if self._preview:
+            self.printFailed.emit("preview_only")
+            return
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        destination = app_data_dir() / "prints" / f"stockage-liste-{timestamp}.pdf"
+        self._start("print", lambda: self._create_table_printout(columns, records, destination))
+
     def _create_printout(self, document_ids: list[int], destination: Path) -> str:
         try:
             documents = self._load_print_documents(document_ids)
@@ -195,6 +207,20 @@ class ListeStockModel(QObject):
         ):
             destination.unlink(missing_ok=True)
             self._logger.exception("Stock document PDF generation failed")
+            return "service_unavailable"
+
+    def _create_table_printout(
+        self,
+        columns: list[dict[str, Any]],
+        records: list[dict[str, Any]],
+        destination: Path,
+    ) -> str:
+        try:
+            render_list_report(destination, "Liste des documents de stock", columns, records)
+            return str(destination)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            destination.unlink(missing_ok=True)
+            self._logger.exception("Stock list PDF generation failed")
             return "service_unavailable"
 
     @with_session()
