@@ -64,6 +64,7 @@ Rectangle {
         }
     ]
     signal navigate(string page)
+    signal reinitializeRequested(string page)
     implicitWidth: collapsed ? Theme.sidebarCollapsed : Theme.sidebarExpanded
     implicitHeight: 640
     Behavior on implicitWidth {
@@ -106,6 +107,7 @@ Rectangle {
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8
                     onClicked: root.navigate("dashboard")
+                    onDoubleClickedWhileActive: root.reinitializeRequested("dashboard")
                 }
                 Repeater {
                     model: root.groups
@@ -129,6 +131,7 @@ Rectangle {
                                 collapsed: root.collapsed
                                 Layout.fillWidth: true
                                 onClicked: root.navigate(modelData.key)
+                                onDoubleClickedWhileActive: root.reinitializeRequested(modelData.key)
                             }
                         }
                     }
@@ -143,6 +146,7 @@ Rectangle {
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8
                     onClicked: root.navigate("payments")
+                    onDoubleClickedWhileActive: root.reinitializeRequested("payments")
                 }
             }
         }

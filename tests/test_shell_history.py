@@ -66,7 +66,7 @@ class ShellHistoryTests(unittest.TestCase):
         self.invoke("goBack", "dashboard")
         self.assertEqual(self.shell.property("currentPage"), "dashboard")
 
-    def test_second_module_click_resets_restored_page_to_list(self) -> None:
+    def test_active_module_single_click_preserves_restored_page(self) -> None:
         self.invoke("showPage", "sales", True)
         self.invoke("showPage", "sales/new", True)
         self.invoke("navigateModule", "purchases")
@@ -75,9 +75,24 @@ class ShellHistoryTests(unittest.TestCase):
         self.assertEqual(self.shell.property("currentPage"), "sales/new")
 
         self.invoke("navigateModule", "sales")
+        self.assertEqual(self.shell.property("currentPage"), "sales/new")
+
+    def test_active_module_reinitialize_resets_restored_page_to_list(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("showPage", "sales/new", True)
+
+        self.invoke("reinitializeModule", "sales")
         self.assertEqual(self.shell.property("currentPage"), "sales")
         self.assertEqual(self.shell.property("lastModulePages").toVariant()["sales"], "sales")
         self.assertNotIn("sales/new", self.shell.property("pageHistory").toVariant())
+
+    def test_inactive_module_reinitialize_does_not_switch_or_reset(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("showPage", "sales/new", True)
+
+        self.invoke("reinitializeModule", "purchases")
+
+        self.assertEqual(self.shell.property("currentPage"), "sales/new")
 
     def test_payments_module_loads_on_navigation(self) -> None:
         self.invoke("navigateModule", "payments")
