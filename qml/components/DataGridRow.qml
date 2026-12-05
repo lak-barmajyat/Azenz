@@ -11,17 +11,29 @@ Rectangle {
     property bool focused: false
     property int focusedColumn: -1
     property bool selectable: true
+    readonly property var wrapColumn: columns.find(function (column) {
+        return column.wrap === true || column.key === "description" || column.key === "designation";
+    }) || null
     signal selectionToggled
     signal pressed(int modifiers)
     signal contextRequested(real x, real y)
     signal cellEdited(string key, var value)
     signal activated
-    implicitHeight: Theme.rowHeight(density)
+    implicitHeight: Math.max(Theme.rowHeight(density), wrapMeasure.implicitHeight + 12)
     color: !enabled ? Colors.disabled : selected ? Colors.rowSelected : hover.hovered ? Colors.rowHover : "white"
     border.width: focused ? 1 : 0
     border.color: Colors.navy
     HoverHandler {
         id: hover
+    }
+    Text {
+        id: wrapMeasure
+        visible: false
+        width: Math.max(1, root.wrapColumn ? root.wrapColumn.width - 20 : 1)
+        text: root.wrapColumn ? String(root.record[root.wrapColumn.key] || "") : ""
+        font.family: Typography.latin
+        font.pixelSize: 12
+        wrapMode: Text.Wrap
     }
     TapHandler {
         id: rowTap
@@ -51,6 +63,7 @@ Rectangle {
                 width: modelData.width || 140
                 height: root.height
                 value: root.record[modelData.key]
+                wrapText: root.wrapColumn !== null && root.wrapColumn.key === modelData.key
                 cellType: modelData.type || "text"
                 suffix: modelData.suffix || ""
                 alignment: modelData.alignment || (["currency", "int", "dec"].indexOf(cellType) >= 0 ? "right" : "left")

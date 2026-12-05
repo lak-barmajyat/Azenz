@@ -13,7 +13,6 @@ ReglementsView {
     // qmllint disable unqualified
     readonly property var backend: typeof reglementsModel !== "undefined" ? reglementsModel : null
     // qmllint enable unqualified
-    readonly property var totals: backend ? backend.totals : ({total: 0, affected: 0, remaining: 0, cancelled: 0})
 
     signal actionRequested(string action, var records)
     signal backRequested
@@ -22,16 +21,6 @@ ReglementsView {
     busy: backend ? backend.busy : false
     clientCount: backend ? backend.counts.clients : 0
     supplierCount: backend ? backend.counts.suppliers : 0
-    totalText: formatMoney(totals.total)
-    affectedText: formatMoney(totals.affected)
-    remainingText: formatMoney(totals.remaining)
-    cancelledText: formatMoney(totals.cancelled)
-    footerText: qsTr("%1 règlements %2 affichés")
-                .arg(rows.length).arg(activeTab === 1 ? qsTr("fournisseurs") : qsTr("clients"))
-
-    function formatMoney(value) {
-        return Number(value).toLocaleString(Qt.locale("fr_MA"), "f", 2) + " MAD";
-    }
 
     function applyFilters() {
         filters.startDate.commit();
@@ -132,14 +121,14 @@ ReglementsView {
         }
     }
     Connections { target: root.filters; function onApplyRequested() { root.applyFilters(); } function onResetRequested() { root.resetFilters(); } }
-    Connections { target: root.newButton; function onClicked() { root.requestAction("new", []); } }
+    Connections { target: root.newClientButton; function onClicked() { root.activeTab = 0; root.requestAction("new", []); } }
+    Connections { target: root.newSupplierButton; function onClicked() { root.activeTab = 1; root.requestAction("new", []); } }
     Connections { target: root.editButton; function onClicked() { root.requestAction("edit"); } }
     Connections { target: root.deleteButton; function onClicked() { root.requestAction("delete"); } }
     Connections { target: root.duplicateButton; function onClicked() { root.requestAction("duplicate"); } }
     Connections { target: root.printButton; function onClicked() { root.requestAction("print"); } }
     Connections { target: root.exportButton; function onClicked() { root.requestAction("export", root.rows); } }
     Connections { target: root.refreshButton; function onClicked() { if (root.backend) root.backend.refresh(); } }
-    Connections { target: root.backButton; function onClicked() { root.backRequested(); } }
     Connections {
         target: root.grid
         function onRowActivated(record) { root.requestAction("edit", [record]); }

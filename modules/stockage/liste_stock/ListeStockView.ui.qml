@@ -13,12 +13,12 @@ Rectangle {
     property string filterError: ""
     property bool busy: false
     property alias grid: grid
-    property alias codeFilter: codeFilter
-    property alias typeFilter: typeFilter
-    property alias fromDate: fromDate
-    property alias toDate: toDate
-    property alias applyButton: apply
-    property alias resetButton: reset
+    property alias codeFilter: filterBar.codeFilter
+    property alias typeFilter: filterBar.typeFilter
+    property alias fromDate: filterBar.fromDate
+    property alias toDate: filterBar.toDate
+    property alias applyButton: filterBar.applyButton
+    property alias resetButton: filterBar.resetButton
     property alias newButton: create
     property alias editButton: edit
     property alias deleteButton: remove
@@ -26,8 +26,6 @@ Rectangle {
     property alias printButton: printAction
     property alias exportButton: exportAction
     property alias refreshButton: refresh
-    property alias backButton: back
-    property alias footerNewButton: footerNew
 
     ColumnLayout {
         anchors.fill: parent
@@ -96,80 +94,14 @@ Rectangle {
             }
         }
 
-        Rectangle {
+        DocumentFilterBar {
+            id: filterBar
             Layout.fillWidth: true
-            Layout.preferredHeight: filters.childrenRect.height + 16
-            color: Colors.surface
-            border.color: Colors.border
-            Flow {
-                id: filters
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 8
-                Row {
-                    spacing: 6
-                    height: 30
-                    Label { text: qsTr("Code document :"); anchors.verticalCenter: parent.verticalCenter }
-                    AzenzTextField {
-                        id: codeFilter
-                        objectName: "stockCodeFilter"
-                        width: 130
-                        height: 30
-                        placeholderText: qsTr("ex : STK-001")
-                    }
-                }
-                Row {
-                    spacing: 6
-                    height: 30
-                    Label { text: qsTr("Type :"); anchors.verticalCenter: parent.verticalCenter }
-                    AzenzComboBox {
-                        id: typeFilter
-                        width: 190
-                        height: 30
-                        model: root.documentTypes
-                        currentIndex: 0
-                    }
-                }
-                Row {
-                    spacing: 6
-                    height: 30
-                    Label { text: qsTr("Du :"); anchors.verticalCenter: parent.verticalCenter }
-                    DateInput { id: fromDate; width: 128; height: 30 }
-                }
-                Row {
-                    spacing: 6
-                    height: 30
-                    Label { text: qsTr("À :"); anchors.verticalCenter: parent.verticalCenter }
-                    DateInput { id: toDate; width: 128; height: 30 }
-                }
-                Row {
-                    width: Math.min(280, filters.width)
-                    height: 30
-                    spacing: 8
-                    AzenzButton {
-                        id: apply
-                        objectName: "stockApplyFilter"
-                        width: parent.width - reset.width - parent.spacing
-                        height: parent.height
-                        text: qsTr("Appliquer")
-                        iconName: "filter"
-                        size: "compact"
-                    }
-                    IconButton {
-                        id: reset
-                        objectName: "stockResetFilter"
-                        width: 30
-                        height: parent.height
-                        iconName: "refresh"
-                        size: "compact"
-                        tooltip: qsTr("Réinitialiser les filtres")
-                    }
-                }
-            }
+            documentTypes: root.documentTypes
+            codeObjectName: "stockCodeFilter"
+            applyObjectName: "stockApplyFilter"
+            resetObjectName: "stockResetFilter"
         }
-
         Label {
             text: root.filterError
             visible: text !== ""
@@ -192,38 +124,5 @@ Rectangle {
             Layout.margins: 12
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 54
-            color: Colors.surface
-            border.color: Colors.border
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 8
-                Label {
-                    text: qsTr("Entrée : ouvrir le document sélectionné")
-                    color: Colors.textSecondary
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
-                AzenzButton {
-                    id: back
-                    text: qsTr("Retour")
-                    iconName: "left"
-                    variant: "secondary"
-                    size: "compact"
-                }
-                AzenzButton {
-                    id: footerNew
-                    text: qsTr("Nouveau")
-                    iconName: "add"
-                    size: "compact"
-                    enabled: !root.busy
-                }
-            }
-        }
     }
 }

@@ -7,7 +7,28 @@ import "../theme"
 Rectangle {
     id: root
     property var columns: [] // {key, title, width, fill, searchable, editable, inputType, suffix, placeholder, defaultValue}
+    property var resizedWidths: ({})
+    property real resizeStartWidth: 0
+    readonly property var wrapColumn: columns.find(function(column) {
+        return column.wrap === true || column.key === "description" || column.key === "designation";
+    }) || null
+    readonly property var contentWidths: {
+        var widths = ({});
+        for (var column of columns) {
+            var minimum = headerMetrics.advanceWidth(String(column.title || "").toUpperCase()) + 24;
+            var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
+            for (var record of rows) {
+                var value = displayValue(column, record[column.key]);
+                var parts = wraps ? value.split(/\s+/) : [value];
+                for (var part of parts)
+                    minimum = Math.max(minimum, cellMetrics.advanceWidth(part) + 16);
+            }
+            widths[column.key] = Math.ceil(minimum);
+        }
+        return widths;
+    }
     property var rows: []
+    property int previousRowCount: 0
     property var defaultValues: ({})
     property var draftComputed: ({})
     property var editComputed: ({})
@@ -47,14 +68,14 @@ Rectangle {
     property var editDraft: ({})
     property var editSuggestion: null
     readonly property int tableWidth: columns.reduce(function(total, column) {
-        return total + (column.width || 140);
+        return total + root.baseWidth(column);
     }, (showActions ? actionWidth : 0) +
        (selectable ? 36 : 0) +
        (showRowNumber ? rowNumberWidth : 0) +
        (showTypeIcon ? typeIconWidth : 0))
     readonly property int horizontalBarHeight: tableWidth > width - 2 ? 8 : 0
     readonly property real totalFill: columns.reduce(function(total, column) {
-        return total + (Number(column.fill) || 0);
+        return total + (resizedWidths[column.key] === undefined ? Number(column.fill) || 0 : 0);
     }, 0)
 
     signal searchRequested(string field, string query)
@@ -71,10 +92,19 @@ Rectangle {
     color: Colors.surface
     border.color: Colors.borderStrong
     clip: true
+    FontMetrics { id: cellMetrics; font.family: Typography.latin; font.pixelSize: 12 }
+    FontMetrics { id: headerMetrics; font.family: Typography.latin; font.pixelSize: 10; font.weight: Font.Medium }
 
-    onRowsChanged: selectedIds = selectedIds.filter(function(id) {
-        return rows.some(function(row) { return row.id === id; });
-    })
+    onRowsChanged: {
+        selectedIds = selectedIds.filter(function(id) {
+            return rows.some(function(row) { return row.id === id; });
+        });
+        if (previousRowCount > 0 && rows.length > previousRowCount)
+            Qt.callLater(function() {
+                bodyScroll.contentY = Math.max(0, bodyScroll.contentHeight - bodyScroll.height);
+            });
+        previousRowCount = rows.length;
+    }
 
     function toggleSelection(row) {
         var next = selectedIds.slice();
@@ -108,9 +138,21 @@ Rectangle {
         return text + (column.suffix ? " " + column.suffix : "");
     }
 
+    function baseWidth(column) {
+        return Math.max(contentWidths[column.key] || 0,
+                        resizedWidths[column.key] === undefined ? column.width || 140 : resizedWidths[column.key]);
+    }
+
+    function setColumnWidth(key, width) {
+        var next = Object.assign({}, resizedWidths);
+        next[key] = Math.max(contentWidths[key] || 64, width);
+        resizedWidths = next;
+    }
+
     function columnWidth(column) {
         var extra = Math.max(0, horizontalScroll.contentWidth - tableWidth);
-        return (column.width || 140) + (totalFill > 0 ? extra * (Number(column.fill) || 0) / totalFill : 0);
+        var fill = resizedWidths[column.key] === undefined ? Number(column.fill) || 0 : 0;
+        return baseWidth(column) + (totalFill > 0 ? extra * fill / totalFill : 0);
     }
 
     function selectSuggestion(suggestion) {
@@ -289,6 +331,17 @@ Rectangle {
                                                    : Text.AlignLeft
                                 elide: Text.ElideRight
                             }
+                            ColumnResizeHandle {
+                                anchors.right: parent.right
+                                height: parent.height
+                                onResizeStarted: {
+                                    root.resizeStartWidth = root.columnWidth(headerCell.modelData);
+                                    root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth);
+                                }
+                                onResizeBy: function(delta) {
+                                    root.setColumnWidth(headerCell.modelData.key, root.resizeStartWidth + delta);
+                                }
+                            }
                         }
                     }
                     Item {
@@ -331,9 +384,18 @@ Rectangle {
                             required property int index
                             readonly property bool editing: root.editingRowId === modelData.id
                             width: tableContent.width
-                            height: root.rowHeight
+                            height: Math.max(root.rowHeight, descriptionMeasure.implicitHeight + 16)
                             color: root.selectedIds.indexOf(modelData.id) >= 0 ? Colors.rowSelected
                                    : rowHover.hovered ? Colors.subtle : index % 2 ? Colors.canvas : Colors.surface
+                            Text {
+                                id: descriptionMeasure
+                                visible: false
+                                width: Math.max(1, root.wrapColumn ? root.columnWidth(root.wrapColumn) - 16 : 1)
+                                text: root.wrapColumn ? String(existingRow.modelData[root.wrapColumn.key] || "") : ""
+                                font.family: Typography.latin
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                            }
                             HoverHandler { id: rowHover }
                             MouseArea {
                                 anchors.fill: parent
@@ -353,14 +415,14 @@ Rectangle {
                                 DataGridSelectionCell {
                                     visible: root.selectable
                                     width: visible ? 36 : 0
-                                    height: root.rowHeight
+                                    height: existingRow.height
                                     checked: root.selectedIds.indexOf(existingRow.modelData.id) >= 0
                                     onToggled: root.toggleSelection(existingRow.modelData)
                                 }
                                 Item {
                                     visible: root.showRowNumber
                                     width: visible ? root.rowNumberWidth : 0
-                                    height: root.rowHeight
+                                    height: existingRow.height
                                     Label {
                                         anchors.centerIn: parent
                                         text: existingRow.index + 1
@@ -371,7 +433,7 @@ Rectangle {
                                 Item {
                                     visible: root.showTypeIcon
                                     width: visible ? root.typeIconWidth : 0
-                                    height: root.rowHeight
+                                    height: existingRow.height
                                     Icon {
                                         anchors.centerIn: parent
                                         width: 18
@@ -386,7 +448,7 @@ Rectangle {
                                         id: existingCell
                                         required property var modelData
                                         width: root.columnWidth(modelData)
-                                        height: root.rowHeight
+                                        height: existingRow.height
                                         Loader {
                                             anchors.fill: parent
                                             anchors.leftMargin: 8
@@ -410,7 +472,10 @@ Rectangle {
                                                 horizontalAlignment: existingCell.modelData.alignment === "right" ? Text.AlignRight
                                                                    : existingCell.modelData.alignment === "center" ? Text.AlignHCenter
                                                                    : Text.AlignLeft
-                                                elide: Text.ElideRight
+                                                wrapMode: root.wrapColumn !== null && existingCell.modelData.key === root.wrapColumn.key
+                                                          ? Text.Wrap : Text.NoWrap
+                                                elide: root.wrapColumn !== null && existingCell.modelData.key === root.wrapColumn.key
+                                                       ? Text.ElideNone : Text.ElideRight
                                             }
                                         }
                                         Component {
@@ -449,7 +514,7 @@ Rectangle {
                                 Row {
                                     visible: root.showActions
                                     width: visible ? root.actionWidth : 0
-                                    height: root.rowHeight
+                                    height: existingRow.height
                                     spacing: 2
                                     opacity: root.alwaysShowRowActions || existingRow.editing || rowHover.hovered ? 1 : 0
                                     IconButton {

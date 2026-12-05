@@ -12,6 +12,7 @@ Item {
     property bool editing: false
     property bool focused: false
     property bool tooltipEnabled: true
+    property bool wrapText: false
     property string suffix: ""
     signal editCommitted(var value)
     implicitWidth: 140
@@ -38,6 +39,8 @@ Item {
         anchors.rightMargin: 10
         visible: !root.editing && ["status", "checkbox", "bool", "paymentMethod"].indexOf(root.cellType) < 0
         text: root.displayText + (root.suffix ? " " + root.suffix : "")
+        wrapMode: root.wrapText ? Text.Wrap : Text.NoWrap
+        elide: root.wrapText ? Text.ElideNone : Text.ElideRight
         font.pixelSize: 12
         tabular: true
         horizontalAlignment: root.alignment === "right" ? Text.AlignRight : root.alignment === "center" ? Text.AlignHCenter : Text.AlignLeft

@@ -19,6 +19,23 @@ Rectangle {
     property string footerHint: qsTr("Défilement continu")
     property var rows: [] // Plain JS record array; replace after backend updates.
     property var columns: [] // {key, title, width, type, alignment, sortable, editable}
+    property var resizedWidths: ({})
+    readonly property var contentWidths: {
+        var widths = ({});
+        for (var column of columns) {
+            var minimum = headerMetrics.advanceWidth(String(column.title || ""))
+                          + (column.sortable === false ? 24 : 40);
+            var wraps = column.wrap === true || column.key === "description" || column.key === "designation";
+            for (var record of rows) {
+                var value = cellText(column, record[column.key]);
+                var parts = wraps ? value.split(/\s+/) : [value];
+                for (var part of parts)
+                    minimum = Math.max(minimum, cellMetrics.advanceWidth(part) + (column.type === "status" ? 32 : 20));
+            }
+            widths[column.key] = Math.ceil(minimum);
+        }
+        return widths;
+    }
     property string idRole: "id"
     property string viewState: "default" // default, loading, empty, error
     property bool selectable: true
@@ -34,8 +51,27 @@ Rectangle {
     property int selectionAnchor: -1
     readonly property int selectionCount: selectedIds.length
     readonly property int tableWidth: columns.reduce(function (sum, column) {
-        return sum + (column.width || 140);
+        return sum + root.baseWidth(column);
     }, selectable ? 36 : 0)
+    readonly property var displayColumns: {
+        var extra = Math.max(0, width - 2 - tableWidth);
+        var fillIndex = columns.findIndex(function (column) {
+            return column.fill && resizedWidths[column.key] === undefined;
+        });
+        if (fillIndex < 0)
+            for (var i = columns.length - 1; i >= 0; --i)
+                if (resizedWidths[columns[i].key] === undefined) {
+                    fillIndex = i;
+                    break;
+                }
+        if (fillIndex < 0)
+            fillIndex = columns.length - 1;
+        return columns.map(function (column, index) {
+            return Object.assign({}, column, {
+                width: root.baseWidth(column) + (index === fillIndex ? extra : 0)
+            });
+        });
+    }
     readonly property var displayRows: {
         var result = rows.slice();
         if (sortColumn >= 0 && sortColumn < columns.length) {
@@ -62,14 +98,35 @@ Rectangle {
     signal retryRequested
     signal loadMoreRequested
     implicitWidth: 1080
-    implicitHeight: 320
+    implicitHeight: Math.max(320, headerHeight + rows.length * rowHeight + footer.implicitHeight + 2)
     color: Colors.surface
     border.color: Colors.border
     radius: 6
     clip: true
     activeFocusOnTab: true
+    FontMetrics { id: cellMetrics; font.family: Typography.latin; font.pixelSize: 12 }
+    FontMetrics { id: headerMetrics; font.family: Typography.latin; font.pixelSize: 11; font.weight: Font.DemiBold }
     function rowId(record) {
         return record[idRole];
+    }
+    function cellText(column, value) {
+        if (value === null || value === undefined)
+            return "";
+        if (column.type === "date" && value instanceof Date)
+            return Qt.formatDate(value, "dd/MM/yyyy");
+        if (typeof value === "number" && ["int", "dec", "currency"].indexOf(column.type) >= 0)
+            return value.toLocaleString(Qt.locale("fr_FR"), "f", column.type === "int" ? 0 : 2)
+                    + (column.suffix ? " " + column.suffix : "");
+        return String(value) + (column.suffix ? " " + column.suffix : "");
+    }
+    function baseWidth(column) {
+        return Math.max(contentWidths[column.key] || 0,
+                        resizedWidths[column.key] === undefined ? column.width || 140 : resizedWidths[column.key]);
+    }
+    function setColumnWidth(key, width) {
+        var next = Object.assign({}, resizedWidths);
+        next[key] = Math.max(contentWidths[key] || 64, width);
+        resizedWidths = next;
     }
     function dateNumber(value) {
         if (value instanceof Date)
@@ -125,11 +182,11 @@ Rectangle {
             currentColumn = Math.max(0, Math.min(columns.length - 1, currentColumn + (event.key === Qt.Key_Left ? -1 : 1)));
             var cellX = selectable ? 36 : 0;
             for (var c = 0; c < currentColumn; ++c)
-                cellX += columns[c].width || 140;
+                cellX += displayColumns[c].width || 140;
             if (cellX < horizontal.contentX)
                 horizontal.contentX = cellX;
-            else if (cellX + (columns[currentColumn].width || 140) > horizontal.contentX + horizontal.width)
-                horizontal.contentX = cellX + (columns[currentColumn].width || 140) - horizontal.width;
+            else if (cellX + (displayColumns[currentColumn].width || 140) > horizontal.contentX + horizontal.width)
+                horizontal.contentX = cellX + (displayColumns[currentColumn].width || 140) - horizontal.width;
         } else if (event.key === Qt.Key_Space && currentRow >= 0)
             toggle(displayRows[currentRow]);
         else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && currentRow >= 0 && displayRows[currentRow].enabled !== false)
@@ -155,7 +212,7 @@ Rectangle {
             id: gridHeader
             headerBackground: root.headerBackground
             headerForeground: root.headerForeground
-            columns: root.columns
+            columns: root.displayColumns
             density: root.density
             headerHeight: root.headerHeight
             selectable: root.selectable
@@ -175,14 +232,12 @@ Rectangle {
                 root.currentRow = -1;
             }
             onResizeStarted: function (column) {
-                root.resizeStartWidth = root.columns[column].width || 140;
+                var displayed = root.displayColumns;
+                root.resizeStartWidth = displayed[column].width || 140;
+                root.setColumnWidth(displayed[column].key, root.resizeStartWidth);
             }
             onResizeRequested: function (column, delta) {
-                var cols = root.columns.slice();
-                cols[column] = Object.assign({}, cols[column], {
-                    width: Math.max(64, root.resizeStartWidth + delta)
-                });
-                root.columns = cols;
+                root.setColumnWidth(root.columns[column].key, root.resizeStartWidth + delta);
             }
         }
         ListView {
@@ -205,10 +260,10 @@ Rectangle {
                 required property var modelData
                 required property int index
                 width: list.width
-                height: root.rowHeight
+                height: implicitHeight
                 density: root.density
                 record: modelData
-                columns: root.columns
+                columns: root.displayColumns
                 selectable: root.selectable
                 selected: root.isSelected(modelData)
                 focused: root.activeFocus && root.currentRow === index
