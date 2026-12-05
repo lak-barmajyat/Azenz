@@ -10,6 +10,7 @@ Rectangle {
     property var typeOptions: []
     property var vatOptions: []
     property string imageSource: ""
+    property real imageZoom: 1.0
     property string formError: ""
     property bool busy: false
     property alias codeField: code
@@ -23,7 +24,10 @@ Rectangle {
     property alias purchaseTtcField: purchaseTtc
     property alias saleHtField: saleHt
     property alias saleTtcField: saleTtc
-    property alias imageButton: imageButton
+    property alias imageButton: imageEditButton
+    property alias imageViewport: imageViewport
+    property alias imageZoomInButton: imageZoomIn
+    property alias imageZoomOutButton: imageZoomOut
     property alias addFamilyButton: addFamily
     property alias backButton: back
     property alias saveButton: save
@@ -193,16 +197,20 @@ Rectangle {
                                 }
                                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Colors.border }
                                 Rectangle {
+                                    id: imageViewport
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     color: Colors.canvas
                                     border.color: Colors.borderStrong
                                     radius: 6
+                                    clip: true
                                     Image {
                                         anchors.fill: parent
                                         anchors.margins: 8
                                         source: root.imageSource
                                         fillMode: Image.PreserveAspectFit
+                                        scale: root.imageZoom
+                                        transformOrigin: Item.Center
                                         visible: root.imageSource !== ""
                                     }
                                     ColumnLayout {
@@ -222,11 +230,61 @@ Rectangle {
                                             Layout.alignment: Qt.AlignHCenter
                                         }
                                     }
-                                    MouseArea {
-                                        id: imageButton
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        Accessible.name: qsTr("Sélectionner une image")
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 8
+                                        width: 32
+                                        height: 32
+                                        radius: 4
+                                        color: Colors.surface
+                                        border.color: Colors.border
+                                        IconButton {
+                                            id: imageEditButton
+                                            anchors.fill: parent
+                                            iconName: root.imageSource === "" ? "add" : "edit"
+                                            tooltip: root.imageSource === ""
+                                                     ? qsTr("Sélectionner une image")
+                                                     : qsTr("Modifier l'image")
+                                            size: "compact"
+                                        }
+                                    }
+                                    Rectangle {
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: 8
+                                        width: zoomControls.implicitWidth + 8
+                                        height: 32
+                                        radius: 4
+                                        color: Colors.surface
+                                        border.color: Colors.border
+                                        visible: root.imageSource !== ""
+                                        RowLayout {
+                                            id: zoomControls
+                                            anchors.centerIn: parent
+                                            spacing: 2
+                                            IconButton {
+                                                id: imageZoomOut
+                                                iconName: "minus"
+                                                tooltip: qsTr("Réduire l'image")
+                                                size: "compact"
+                                                enabled: root.imageZoom > 1.0
+                                            }
+                                            Label {
+                                                text: Math.round(root.imageZoom * 100) + " %"
+                                                color: Colors.textSecondary
+                                                font.pixelSize: 10
+                                                horizontalAlignment: Text.AlignHCenter
+                                                Layout.preferredWidth: 42
+                                            }
+                                            IconButton {
+                                                id: imageZoomIn
+                                                iconName: "add"
+                                                tooltip: qsTr("Agrandir l'image")
+                                                size: "compact"
+                                                enabled: root.imageZoom < 5.0
+                                            }
+                                        }
                                     }
                                 }
                             }

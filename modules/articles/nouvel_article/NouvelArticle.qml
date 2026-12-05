@@ -69,6 +69,9 @@ NouvelArticleView {
     function decimalText(value) {
         return Number(value || 0).toLocaleString(Qt.locale("fr_FR"), "f", 2);
     }
+    function setImageZoom(value) {
+        imageZoom = Math.max(1.0, Math.min(5.0, value));
+    }
     function openArticle(action, article) {
         var record = article || {};
         mode = action;
@@ -159,6 +162,23 @@ NouvelArticleView {
         target: root.imageButton
         function onClicked() { imageDialog.open(); }
     }
+    Connections {
+        target: root.imageZoomInButton
+        function onClicked() { root.setImageZoom(root.imageZoom + 0.25); }
+    }
+    Connections {
+        target: root.imageZoomOutButton
+        function onClicked() { root.setImageZoom(root.imageZoom - 0.25); }
+    }
+    WheelHandler {
+        parent: root.imageViewport
+        target: null
+        enabled: root.imageSource !== ""
+        onWheel: function(event) {
+            root.setImageZoom(root.imageZoom + (event.angleDelta.y > 0 ? 0.25 : -0.25));
+        }
+    }
+    onImageSourceChanged: imageZoom = 1.0
     FileDialog {
         id: imageDialog
         title: qsTr("Sélectionner une image de l'article")
