@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../qml/components"
-import "../../qml/controls"
-import "../../qml/theme"
+import "../../../qml/components"
+import "../../../qml/controls"
+import "../../../qml/theme"
 
 Rectangle {
     id: root

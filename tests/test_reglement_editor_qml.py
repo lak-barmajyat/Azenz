@@ -24,9 +24,9 @@ class ReglementEditorQmlTests(unittest.TestCase):
         component.setData(
             b"""
 import QtQuick
-import "../modules/reglements"
+import "../modules/reglements/nouveau_reglement"
 
-ReglementEditor {
+NouveauReglement {
     property bool displayedRemainderAccepted:
         !exceedsCurrencyBalance("1\xe2\x80\xaf308,25", 1308.249999)
     property bool extraCentRejected:
@@ -51,9 +51,9 @@ ReglementEditor {
         component.setData(
             b"""
 import QtQuick
-import "../modules/reglements"
+import "../modules/reglements/nouveau_reglement"
 
-ReglementEditor {
+NouveauReglement {
     property bool noOpStayedClean: false
     property bool actualChangeBecameDirty: false
     property bool revertBecameClean: false

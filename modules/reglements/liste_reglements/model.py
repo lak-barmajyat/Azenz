@@ -19,7 +19,7 @@ from database.models.d_reglements import DReglements, DReglementsStatutReglement
 from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
-from modules.reglements.printing import render_payments
+from modules.reglements.liste_reglements.printing import render_payments
 from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
@@ -35,7 +35,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class ReglementsModel(QObject):
+class ListeReglementsModel(QObject):
     dataChanged = Signal()
     busyChanged = Signal()
     loadFailed = Signal(str)

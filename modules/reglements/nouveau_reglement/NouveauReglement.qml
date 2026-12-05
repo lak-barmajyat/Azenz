@@ -1,7 +1,7 @@
 import QtQuick
-import "../../qml/components"
+import "../../../qml/components"
 
-ReglementEditorView {
+NouveauReglementView {
     id: root
     property string editorAction: "new"
     property int paymentId: 0
@@ -14,7 +14,7 @@ ReglementEditorView {
     property bool readOnlyPayment: false
     property var allocations: []
     // qmllint disable unqualified
-    readonly property var backend: typeof reglementEditorModel !== "undefined" ? reglementEditorModel : null
+    readonly property var backend: typeof nouveauReglementModel !== "undefined" ? nouveauReglementModel : null
     // qmllint enable unqualified
     readonly property int selectedTierId: Number(tierPicker.currentValue || 0)
     readonly property var eligibleDocuments: backend ? backend.documents.filter(function(option) {
@@ -262,7 +262,7 @@ ReglementEditorView {
                               : qsTr("Impossible d’enregistrer le règlement.");
         }
         function onPaymentSaved(id, code) {
-            root.dirty = false;
+            root.captureDraftBaseline();
             root.saved(id, code);
             root.backRequested();
         }

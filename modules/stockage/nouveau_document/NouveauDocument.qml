@@ -138,6 +138,14 @@ NouveauDocumentView {
         if (record)
             grid.finishEdit();
     }
+    function duplicateLine(record) {
+        saveLine(record, null, record);
+    }
+    function removeLine(record) {
+        rows = rows.filter(function (row) { return row.id !== record.id; });
+        if (grid.editingRowId === record.id)
+            grid.finishEdit();
+    }
     function searchArticles(key, query) {
         requestedSearchField = key;
         requestedSearchQuery = query;
@@ -189,8 +197,10 @@ NouveauDocumentView {
         function onUpdateRequested(record, values, suggestion) {
             root.saveLine(values, record, suggestion);
         }
-        function onRemoveRequested(record) {
-            root.rows = root.rows.filter(function (row) { return row.id !== record.id; });
+        function onRemoveRequested(record) { root.removeLine(record); }
+        function onContextMenuRequested(record, x, y) {
+            lineMenu.targetRecord = record;
+            lineMenu.popup(root.grid, x, y);
         }
     }
     Connections {
@@ -279,6 +289,26 @@ NouveauDocumentView {
         }
     }
     property string pendingLeaveAction: ""
+    ContextMenu {
+        id: lineMenu
+        ContextMenuItem {
+            text: qsTr("Modifier")
+            iconName: "edit"
+            onTriggered: root.grid.beginEdit(lineMenu.targetRecord)
+        }
+        ContextMenuItem {
+            text: qsTr("Dupliquer")
+            iconName: "copy"
+            onTriggered: root.duplicateLine(lineMenu.targetRecord)
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Supprimer")
+            iconName: "delete"
+            destructive: true
+            onTriggered: root.removeLine(lineMenu.targetRecord)
+        }
+    }
     AzenzDialog {
         id: discardChanges
         objectName: "stockDocumentDiscardChanges"

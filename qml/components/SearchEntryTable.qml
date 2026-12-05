@@ -399,13 +399,12 @@ Rectangle {
                             HoverHandler { id: rowHover }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: root.selectable
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 onClicked: function(mouse) {
                                     if (mouse.button === Qt.RightButton) {
                                         var point = existingRow.mapToItem(root, mouse.x, mouse.y);
                                         root.contextMenuRequested(existingRow.modelData, point.x, point.y);
-                                    } else
+                                    } else if (root.selectable)
                                         root.toggleSelection(existingRow.modelData);
                                 }
                                 onDoubleClicked: root.rowActivated(existingRow.modelData)

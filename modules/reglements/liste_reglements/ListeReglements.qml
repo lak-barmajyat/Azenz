@@ -1,17 +1,17 @@
 import QtQuick
 import QtQuick.Dialogs
-import "../../qml/components"
+import "../../../qml/components"
 
-ReglementsView {
+ListeReglementsView {
     id: root
-    objectName: "reglementsScreen"
+    objectName: "listeReglementsScreen"
     property bool previewMode: false
     property var sourceRows: []
     property bool loadError: false
     property var pendingCancellation: []
     readonly property string category: activeTab === 1 ? "fournisseurs" : "clients"
     // qmllint disable unqualified
-    readonly property var backend: typeof reglementsModel !== "undefined" ? reglementsModel : null
+    readonly property var backend: typeof listeReglementsModel !== "undefined" ? listeReglementsModel : null
     // qmllint enable unqualified
 
     signal actionRequested(string action, var records)

@@ -8,14 +8,14 @@ from unittest.mock import MagicMock
 from database.models.d_document_reglements import DDocumentReglements
 from database.models.d_documents import DDocuments
 from database.models.d_reglements import DReglements, DReglementsStatutReglement
-from modules.reglements.editor_model import ReglementEditorModel
-from modules.reglements.model import ReglementsModel
-from modules.reglements.printing import render_payments
+from modules.reglements.liste_reglements.model import ListeReglementsModel
+from modules.reglements.liste_reglements.printing import render_payments
+from modules.reglements.nouveau_reglement.model import NouveauReglementModel
 
 
-class ReglementsModelTests(unittest.TestCase):
+class ListeReglementsModelTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.model = ReglementsModel(preview=True)
+        self.model = ListeReglementsModel(preview=True)
         self.model.setPreviewRecords(
             [
                 {
@@ -85,7 +85,7 @@ class ReglementsModelTests(unittest.TestCase):
     def test_csv_export_contains_payment_balances(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "reglements.csv"
-            ReglementsModel._write_csv(path, self.model.records)
+            ListeReglementsModel._write_csv(path, self.model.records)
             self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
             with path.open(encoding="utf-8-sig", newline="") as exported:
                 rows = list(csv.reader(exported, delimiter=";"))
@@ -160,7 +160,7 @@ class ReglementsModelTests(unittest.TestCase):
         session = MagicMock()
         session.scalars.side_effect = [[payment], [allocation], [document]]
 
-        count = ReglementsModel._cancel_payments.__wrapped__(self.model, [1], session=session)
+        count = ListeReglementsModel._cancel_payments.__wrapped__(self.model, [1], session=session)
 
         self.assertEqual(count, 1)
         self.assertEqual(payment.statut_reglement, DReglementsStatutReglement.ANNULE)
@@ -197,15 +197,15 @@ class ReglementsModelTests(unittest.TestCase):
 
     def test_editor_derives_allocation_status(self) -> None:
         self.assertEqual(
-            ReglementEditorModel._status("Brouillon", Decimal(0), Decimal(100)),
+            NouveauReglementModel._status("Brouillon", Decimal(0), Decimal(100)),
             DReglementsStatutReglement.BROUILLON,
         )
         self.assertEqual(
-            ReglementEditorModel._status("Validé", Decimal(40), Decimal(100)),
+            NouveauReglementModel._status("Validé", Decimal(40), Decimal(100)),
             DReglementsStatutReglement.IMPUTE_PARTIEL,
         )
         self.assertEqual(
-            ReglementEditorModel._status("Validé", Decimal(100), Decimal(100)),
+            NouveauReglementModel._status("Validé", Decimal(100), Decimal(100)),
             DReglementsStatutReglement.IMPUTE_TOTAL,
         )
 

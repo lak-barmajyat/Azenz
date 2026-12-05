@@ -182,6 +182,11 @@ NouveauDocView {
             linesTable.finishEdit();
     }
 
+    function duplicateLine(line) {
+        if (backend)
+            backend.addLine(line, line, -1);
+    }
+
     function addPayment() {
         if (!backend)
             return;
@@ -429,6 +434,10 @@ NouveauDocView {
         function onRemoveRequested(line) {
             root.removeLine(line);
         }
+        function onContextMenuRequested(line, x, y) {
+            lineMenu.targetRecord = line;
+            lineMenu.popup(root.linesTable, x, y);
+        }
     }
     Connections {
         target: root.paymentsTab.applyButton
@@ -524,6 +533,26 @@ NouveauDocView {
         title: qsTr("Document enregistré")
         confirmText: root.returnToPaymentEditor ? qsTr("Retour au règlement") : qsTr("Retour à la liste")
         onClosed: root.backRequested()
+    }
+    ContextMenu {
+        id: lineMenu
+        ContextMenuItem {
+            text: qsTr("Modifier")
+            iconName: "edit"
+            onTriggered: root.linesTable.beginEdit(lineMenu.targetRecord)
+        }
+        ContextMenuItem {
+            text: qsTr("Dupliquer")
+            iconName: "copy"
+            onTriggered: root.duplicateLine(lineMenu.targetRecord)
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Supprimer")
+            iconName: "delete"
+            destructive: true
+            onTriggered: root.removeLine(lineMenu.targetRecord)
+        }
     }
     ContextMenu {
         id: paymentMenu

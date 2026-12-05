@@ -116,7 +116,7 @@ ShellView {
             anchors.fill: parent
             active: Boolean(root.visitedPages.payments)
             visible: root.currentPage === "payments"
-            source: "../reglements/Reglements.qml"
+            source: "../reglements/liste_reglements/ListeReglements.qml"
             onLoaded: {
                 item.sourceRows = root.paymentRows;
                 item.previewMode = root.previewMode;
@@ -127,7 +127,7 @@ ShellView {
             anchors.fill: parent
             active: Boolean(root.visitedPages["payments/edit"])
             visible: root.currentPage === "payments/edit"
-            source: "../reglements/ReglementEditor.qml"
+            source: "../reglements/nouveau_reglement/NouveauReglement.qml"
             onLoaded: root.consumePaymentOpen()
         }
         Loader {

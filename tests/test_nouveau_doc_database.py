@@ -26,8 +26,8 @@ from database.models import (
     PTvas,
     PTypesDocuments,
 )
-from modules.reglements.editor_model import ReglementEditorModel
-from modules.reglements.model import ReglementsModel
+from modules.reglements.liste_reglements.model import ListeReglementsModel
+from modules.reglements.nouveau_reglement.model import NouveauReglementModel
 from modules.ventes.liste_ventes.model import ListeVentesModel
 from modules.ventes.nouveau_doc import NouveauDocModel
 
@@ -425,7 +425,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
                     date_document=datetime(2026, 11, 28),
                 )
             )
-        editor = ReglementEditorModel()
+        editor = NouveauReglementModel()
         self.addCleanup(editor.shutdown)
         payload = {
             "id": 0,
@@ -491,7 +491,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(payment.statut_reglement, "IMPUTE_TOTAL")
             self.assertEqual(document.montant_paye, Decimal("100"))
             self.assertEqual(document.montant_restant, Decimal("100"))
-        printable = ReglementsModel()._load_print_payments([created["id"]])
+        printable = ListeReglementsModel()._load_print_payments([created["id"]])
         self.assertEqual(printable[0]["allocations"][0]["documentCode"], "FA-PAYMENT")
         self.assertEqual(printable[0]["allocations"][0]["amount"], Decimal("100"))
 
