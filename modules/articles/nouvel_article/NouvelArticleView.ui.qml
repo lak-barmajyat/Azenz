@@ -11,6 +11,8 @@ Rectangle {
     property var vatOptions: []
     property string imageSource: ""
     property real imageZoom: 1.0
+    property real imageOffsetX: 0
+    property real imageOffsetY: 0
     property string formError: ""
     property bool busy: false
     property alias codeField: code
@@ -26,6 +28,7 @@ Rectangle {
     property alias saleTtcField: saleTtc
     property alias imageButton: imageEditButton
     property alias imageViewport: imageViewport
+    property alias imagePanArea: imagePanArea
     property alias imageZoomInButton: imageZoomIn
     property alias imageZoomOutButton: imageZoomOut
     property alias addFamilyButton: addFamily
@@ -204,14 +207,19 @@ Rectangle {
                                     border.color: Colors.borderStrong
                                     radius: 6
                                     clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        anchors.margins: 8
-                                        source: root.imageSource
-                                        fillMode: Image.PreserveAspectFit
+                                    Item {
+                                        x: 8 + root.imageOffsetX
+                                        y: 8 + root.imageOffsetY
+                                        width: Math.max(0, parent.width - 16)
+                                        height: Math.max(0, parent.height - 16)
                                         scale: root.imageZoom
-                                        transformOrigin: Item.Center
+                                        transformOrigin: Item.TopLeft
                                         visible: root.imageSource !== ""
+                                        Image {
+                                            anchors.fill: parent
+                                            source: root.imageSource
+                                            fillMode: Image.PreserveAspectFit
+                                        }
                                     }
                                     ColumnLayout {
                                         anchors.centerIn: parent
@@ -230,7 +238,17 @@ Rectangle {
                                             Layout.alignment: Qt.AlignHCenter
                                         }
                                     }
+                                    MouseArea {
+                                        id: imagePanArea
+                                        anchors.fill: parent
+                                        visible: root.imageSource !== ""
+                                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                                        preventStealing: true
+                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                        Accessible.name: qsTr("Déplacer l'image")
+                                    }
                                     Rectangle {
+                                        z: 2
                                         anchors.top: parent.top
                                         anchors.right: parent.right
                                         anchors.margins: 8
@@ -250,6 +268,7 @@ Rectangle {
                                         }
                                     }
                                     Rectangle {
+                                        z: 2
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
                                         anchors.margins: 8

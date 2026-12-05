@@ -7,6 +7,10 @@ NouvelArticleView {
     property string mode: "new"
     property int articleId: 0
     property int pendingFamilyId: 0
+    property real panStartX: 0
+    property real panStartY: 0
+    property real panStartOffsetX: 0
+    property real panStartOffsetY: 0
     property var originalValues: ({})
     signal backRequested
     signal familyRequested
@@ -69,8 +73,36 @@ NouvelArticleView {
     function decimalText(value) {
         return Number(value || 0).toLocaleString(Qt.locale("fr_FR"), "f", 2);
     }
-    function setImageZoom(value) {
-        imageZoom = Math.max(1.0, Math.min(5.0, value));
+    function clampImageOffsets() {
+        var contentWidth = Math.max(0, imageViewport.width - 16);
+        var contentHeight = Math.max(0, imageViewport.height - 16);
+        imageOffsetX = Math.max(-contentWidth * (imageZoom - 1), Math.min(0, imageOffsetX));
+        imageOffsetY = Math.max(-contentHeight * (imageZoom - 1), Math.min(0, imageOffsetY));
+    }
+    function setImageZoom(value, anchorX, anchorY) {
+        var nextZoom = Math.max(1.0, Math.min(5.0, value));
+        if (nextZoom === imageZoom)
+            return;
+        var x = anchorX === undefined ? imageViewport.width / 2 : anchorX;
+        var y = anchorY === undefined ? imageViewport.height / 2 : anchorY;
+        var ratio = nextZoom / imageZoom;
+        imageOffsetX = x - 8 - (x - 8 - imageOffsetX) * ratio;
+        imageOffsetY = y - 8 - (y - 8 - imageOffsetY) * ratio;
+        imageZoom = nextZoom;
+        clampImageOffsets();
+    }
+    function beginImagePan(mouse) {
+        panStartX = mouse.x;
+        panStartY = mouse.y;
+        panStartOffsetX = imageOffsetX;
+        panStartOffsetY = imageOffsetY;
+    }
+    function updateImagePan(mouse) {
+        if (!(mouse.buttons & (Qt.LeftButton | Qt.MiddleButton)))
+            return;
+        imageOffsetX = panStartOffsetX + mouse.x - panStartX;
+        imageOffsetY = panStartOffsetY + mouse.y - panStartY;
+        clampImageOffsets();
     }
     function openArticle(action, article) {
         var record = article || {};
@@ -170,15 +202,28 @@ NouvelArticleView {
         target: root.imageZoomOutButton
         function onClicked() { root.setImageZoom(root.imageZoom - 0.25); }
     }
+    Connections {
+        target: root.imagePanArea
+        function onPressed(mouse) { root.beginImagePan(mouse); }
+        function onPositionChanged(mouse) { root.updateImagePan(mouse); }
+    }
     WheelHandler {
         parent: root.imageViewport
         target: null
         enabled: root.imageSource !== ""
         onWheel: function(event) {
-            root.setImageZoom(root.imageZoom + (event.angleDelta.y > 0 ? 0.25 : -0.25));
+            root.setImageZoom(
+                root.imageZoom + (event.angleDelta.y > 0 ? 0.25 : -0.25),
+                event.position.x,
+                event.position.y
+            );
         }
     }
-    onImageSourceChanged: imageZoom = 1.0
+    onImageSourceChanged: {
+        imageZoom = 1.0;
+        imageOffsetX = 0;
+        imageOffsetY = 0;
+    }
     FileDialog {
         id: imageDialog
         title: qsTr("Sélectionner une image de l'article")
