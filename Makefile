@@ -27,6 +27,9 @@ create-migration:
 apply-migrations:
 	@uv run python -m database.setup init
 
+update-demo-data:
+	@uv run python -m database.setup update-demo-data
+
 show-current-revision:
 	@uv run alembic current
 

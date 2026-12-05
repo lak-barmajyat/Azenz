@@ -7,6 +7,7 @@ from pathlib import Path
 
 import bcrypt
 from sqlalchemy import select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from database.engine import (
@@ -22,6 +23,9 @@ from services.config import DatabaseConfig, load_config
 from services.logger import get_logger, setup_logging
 
 DEMO_DATA_FILE = Path(__file__).parent / "schema" / "azenz_commercial_demo.sql"
+_INSERT_PATTERN = re.compile(
+    r"INSERT INTO `(?P<table>[a-z_]+)`\s*\((?P<columns>[^)]+)\)\s*VALUES\b"
+)
 
 
 def _split_sql(sql: str) -> list[str]:
@@ -73,12 +77,39 @@ def _split_sql(sql: str) -> list[str]:
     return statements
 
 
-def load_demo_data() -> None:
+def _demo_statements() -> list[str]:
     statements = _split_sql(DEMO_DATA_FILE.read_text(encoding="utf-8-sig"))
     for statement in statements:
-        match = re.match(r"INSERT INTO `([a-z_]+)`\s*\(", statement)
-        if not match or match[1] not in Base.metadata.tables:
+        match = _INSERT_PATTERN.match(statement)
+        if not match or match["table"] not in Base.metadata.tables:
             raise ValueError("Demo file must contain only INSERTs into application tables")
+        table = Base.metadata.tables[match["table"]]
+        columns = re.findall(r"`([a-z_]+)`", match["columns"])
+        if not columns or any(column not in table.c for column in columns):
+            raise ValueError("Demo INSERT contains an unknown application column")
+    return statements
+
+
+def _upsert_statement(statement: str) -> str:
+    match = _INSERT_PATTERN.match(statement)
+    if match is None:
+        raise ValueError("Demo file must contain only INSERTs into application tables")
+    columns = re.findall(r"`([a-z_]+)`", match["columns"])
+    update_columns = [column for column in columns if column != "id"]
+    if not update_columns:
+        raise ValueError("Demo INSERT must contain at least one non-ID column")
+    assignments = ", ".join(f"`{column}` = VALUES(`{column}`)" for column in update_columns)
+    return f"{statement} ON DUPLICATE KEY UPDATE {assignments}"
+
+
+def _require_demo_database(connection: Connection) -> None:
+    marker = connection.scalar(select(PUtilisateurs.nom_utilisateur).where(PUtilisateurs.id == 1))
+    if marker != "demo.admin":
+        raise RuntimeError("The target is not a recognized demo database; no data changed")
+
+
+def load_demo_data() -> None:
+    statements = _demo_statements()
     with database.engine.begin() as connection:
         for table in Base.metadata.sorted_tables:
             if connection.execute(select(table.c.id).limit(1)).first() is not None:
@@ -86,6 +117,16 @@ def load_demo_data() -> None:
         for statement in statements:
             # The fixture is SQL, not SQLAlchemy bind syntax (literal ':' must stay literal).
             connection.exec_driver_sql(statement.replace("%", "%%"))
+
+
+def update_demo_data() -> None:
+    statements = _demo_statements()
+    with database.engine.begin() as connection:
+        _require_demo_database(connection)
+        for statement in statements:
+            # VALUES() keeps this compatible with the supported MySQL/MariaDB deployments.
+            upsert = _upsert_statement(statement)
+            connection.exec_driver_sql(upsert.replace("%", "%%"))
 
 
 def manager_exists() -> bool:
@@ -177,13 +218,30 @@ def initialize_database(config: DatabaseConfig) -> None:
 def main() -> int:
     setup_logging()
     logger = get_logger(__name__)
-    if sys.argv[1:] != ["init"]:
-        print("Usage: python -m database.setup init", file=sys.stderr)
+    arguments = sys.argv[1:]
+    if arguments not in (["init"], ["update-demo-data"]):
+        print("Usage: python -m database.setup {init|update-demo-data}", file=sys.stderr)
         return 2
     try:
         config = load_config(interactive=True)
-        initialize_database(config.database)
-        logger.info("Database setup completed successfully")
+        if arguments == ["init"]:
+            initialize_database(config.database)
+            logger.info("Database setup completed successfully")
+        else:
+            if config.environment != "development":
+                raise RuntimeError("Demo data updates are only allowed in development")
+            target = f"{config.database.host}:{config.database.port}/{config.database.name}"
+            print(f"Target database: {target}")
+            print("Matching fixture rows will be overwritten; extra database rows are preserved.")
+            confirmation = input(f"Type {config.database.name!r} to update this database: ").strip()
+            if confirmation != config.database.name:
+                print("Demo data update cancelled; no data changed.")
+                return 0
+            database.setup(config.database)
+            check_database_connection()
+            update_demo_data()
+            print("Demo data updated successfully.")
+            logger.info("Demo data updated successfully")
         return 0
     except (EOFError, KeyboardInterrupt):
         logger.info("Database setup cancelled; run the init command again to resume")
