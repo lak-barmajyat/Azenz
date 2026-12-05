@@ -14,10 +14,17 @@ from sqlalchemy.orm import Session
 from database.models.d_articles import DArticles
 from database.models.d_document_lignes import DDocumentLignes
 from database.models.d_documents import DDocuments
+from database.models.d_reglements import DReglementsSensReglement
 from database.models.d_tiers import DTiers
 from database.models.p_tvas import PTvas
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
+from modules.reglements.document_payments import (
+    load_document_payments,
+    next_payment_reference,
+    search_available_payments,
+    sync_document_payments,
+)
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -55,6 +62,12 @@ class NouveauDocModel(QObject):
     documentSaved = Signal(int, str)
     documentUnchanged = Signal()
     saveFailed = Signal(str)
+    paymentReferenceChanged = Signal()
+    paymentReferenceBusyChanged = Signal()
+    paymentReferenceFailed = Signal()
+    paymentSearchChanged = Signal()
+    paymentSearchBusyChanged = Signal()
+    paymentSearchFailed = Signal()
 
     def __init__(
         self,
@@ -74,10 +87,17 @@ class NouveauDocModel(QObject):
         self._document_code = ""
         self._lookup_worker: _LoadThread | None = None
         self._document_worker: _LoadThread | None = None
+        self._payment_worker: _LoadThread | None = None
+        self._payment_reference_worker: _LoadThread | None = None
+        self._payment_search_worker: _LoadThread | None = None
         self._clients: list[dict[str, Any]] = []
         self._document_types: list[dict[str, Any]] = []
         self._lines: list[dict[str, Any]] = []
         self._payments: list[dict[str, Any]] = []
+        self._next_payment_id = -1
+        self._payment_reference = ""
+        self._payment_search_request = ("", "", 0)
+        self._payment_search_results: dict[str, Any] = {"field": "", "query": "", "items": []}
         self._discount = Decimal(0)
         self._next_id = 1
         self._search_worker: _LoadThread | None = None
@@ -138,6 +158,15 @@ class NouveauDocModel(QObject):
         if self._document_worker is not None:
             self._document_worker.wait()
             self._complete_document()
+        if self._payment_worker is not None:
+            self._payment_worker.wait()
+            self._complete_payments()
+        if self._payment_reference_worker is not None:
+            self._payment_reference_worker.wait()
+            self._complete_payment_reference()
+        if self._payment_search_worker is not None:
+            self._payment_search_worker.wait()
+            self._complete_payment_search()
         if self._code_worker is not None:
             self._code_worker.wait()
             self._complete_code()
@@ -315,9 +344,10 @@ class NouveauDocModel(QObject):
         header = {**result["header"], "discount": result["discount"]}
         duplicate = bool(result["duplicate"])
         self._lines = result["lines"]
-        self._payments = []
+        self._payments = [] if duplicate else result["payments"]
         self._discount = Decimal(str(result["discount"]))
         self._next_id = len(self._lines) + 1
+        self._next_payment_id = -1
         self._editing_document_id = None if duplicate else int(header["id"])
         self._header_draft = dict(header)
         self._original_state = None if duplicate else self._change_state(header)
@@ -415,7 +445,46 @@ class NouveauDocModel(QObject):
             },
             "discount": str(document.montant_remise),
             "lines": lines,
+            "payments": load_document_payments(session, document_id),
         }
+
+    @Slot(int)
+    def refreshPayments(self, document_id: int) -> None:
+        if document_id <= 0 or self._closing or self._payment_worker is not None:
+            return
+        self._payment_worker = _LoadThread(lambda: self._load_payments(document_id), self)
+        self._payment_worker.finished.connect(self._complete_payments)
+        self.busyChanged.emit()
+        self._payment_worker.start()
+
+    def _load_payments(self, document_id: int) -> dict[str, Any] | None:
+        try:
+            return {"payments": self._query_payments(document_id)}
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Document payments refresh failed")
+            return None
+
+    @with_session()
+    def _query_payments(self, document_id: int, *, session: Session) -> list[dict[str, Any]]:
+        return load_document_payments(session, document_id)
+
+    @Slot()
+    def _complete_payments(self) -> None:
+        worker = self._payment_worker
+        if worker is None:
+            return
+        result = worker.result
+        self._payment_worker = None
+        worker.deleteLater()
+        self.busyChanged.emit()
+        if self._closing or result is None:
+            return
+        self._payments = result["payments"]
+        self._refresh_payment_allocations()
+        if self._original_state is not None and self._header_draft:
+            self._original_state["payments"] = self._change_state(self._header_draft)["payments"]
+            self._refresh_change_flag()
+        self.dataChanged.emit()
 
     @Property(dict, notify=articleSearchChanged)
     def articleSearchResults(self) -> dict[str, Any]:
@@ -503,7 +572,11 @@ class NouveauDocModel(QObject):
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
-        return self._save_worker is not None or self._document_worker is not None
+        return (
+            self._save_worker is not None
+            or self._document_worker is not None
+            or self._payment_worker is not None
+        )
 
     @Property(list, notify=dataChanged)
     def lines(self) -> list[dict[str, Any]]:
@@ -512,6 +585,128 @@ class NouveauDocModel(QObject):
     @Property(list, notify=dataChanged)
     def payments(self) -> list[dict[str, Any]]:
         return self._payments
+
+    @Property(str, notify=paymentReferenceChanged)
+    def paymentReference(self) -> str:
+        return self._payment_reference
+
+    @Property(bool, notify=paymentReferenceBusyChanged)
+    def paymentReferenceBusy(self) -> bool:
+        return self._payment_reference_worker is not None
+
+    @Property(dict, notify=paymentSearchChanged)
+    def paymentSearchResults(self) -> dict[str, Any]:
+        return self._payment_search_results
+
+    @Property(bool, notify=paymentSearchBusyChanged)
+    def paymentSearchBusy(self) -> bool:
+        return self._payment_search_worker is not None
+
+    @Slot()
+    def generatePaymentReference(self) -> None:
+        if self._closing or self._payment_reference_worker is not None:
+            return
+        self._payment_reference = ""
+        self.paymentReferenceChanged.emit()
+        self._payment_reference_worker = _LoadThread(self._load_payment_reference, self)
+        self._payment_reference_worker.finished.connect(self._complete_payment_reference)
+        self.paymentReferenceBusyChanged.emit()
+        self._payment_reference_worker.start()
+
+    def _load_payment_reference(self) -> dict[str, Any] | None:
+        try:
+            return {"reference": self._query_payment_reference()}
+        except (SQLAlchemyError, RuntimeError, ValueError):
+            self._logger.exception("Payment reference generation failed")
+            return None
+
+    @with_session()
+    def _query_payment_reference(self, *, session: Session) -> str:
+        return next_payment_reference(session)
+
+    @Slot()
+    def _complete_payment_reference(self) -> None:
+        worker = self._payment_reference_worker
+        if worker is None:
+            return
+        result = worker.result
+        self._payment_reference_worker = None
+        worker.deleteLater()
+        if not self._closing and result is not None:
+            reference = str(result["reference"])
+            used = {str(row.get("code", "")) for row in self._payments if not row.get("paymentId")}
+            while reference in used:
+                reference = next_code(reference, prefix=f"REG-{date.today().year}-", width=4)
+            self._payment_reference = reference
+            self.paymentReferenceChanged.emit()
+        elif not self._closing:
+            self.paymentReferenceFailed.emit()
+        self.paymentReferenceBusyChanged.emit()
+
+    @Slot(str, str, int)
+    def searchPayments(self, field: str, query: str, tier_id: int) -> None:
+        if self._closing:
+            return
+        self._payment_search_request = (field, query, tier_id)
+        self._payment_search_results = {"field": field, "query": query, "items": []}
+        self.paymentSearchChanged.emit()
+        if self._payment_search_worker is None:
+            self._start_payment_search()
+
+    def _start_payment_search(self) -> None:
+        field, query, tier_id = self._payment_search_request
+        if not query.strip() or tier_id <= 0 or field not in {"reference", "description"}:
+            return
+        request = self._payment_search_request
+        self._payment_search_worker = _LoadThread(lambda: self._load_payment_search(*request), self)
+        self._payment_search_worker.finished.connect(self._complete_payment_search)
+        self.paymentSearchBusyChanged.emit()
+        self._payment_search_worker.start()
+
+    def _load_payment_search(self, field: str, query: str, tier_id: int) -> dict[str, Any] | None:
+        try:
+            return {
+                "field": field,
+                "query": query,
+                "tierId": tier_id,
+                "items": self._query_payment_search(field, query, tier_id),
+            }
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Payment search failed")
+            return None
+
+    @with_session()
+    def _query_payment_search(
+        self, field: str, query: str, tier_id: int, *, session: Session
+    ) -> list[dict[str, Any]]:
+        return search_available_payments(
+            session,
+            tier_id=tier_id,
+            direction=DReglementsSensReglement.ENTREE,
+            field=field,
+            query=query,
+        )
+
+    @Slot()
+    def _complete_payment_search(self) -> None:
+        worker = self._payment_search_worker
+        if worker is None:
+            return
+        result = worker.result
+        self._payment_search_worker = None
+        worker.deleteLater()
+        if not self._closing:
+            completed_request = (
+                (result["field"], result["query"], int(result["tierId"])) if result else None
+            )
+            if result is None:
+                self.paymentSearchFailed.emit()
+            elif completed_request == self._payment_search_request:
+                self._payment_search_results = result
+                self.paymentSearchChanged.emit()
+            if completed_request != self._payment_search_request:
+                self._start_payment_search()
+        self.paymentSearchBusyChanged.emit()
 
     @Property(dict, notify=dataChanged)
     def totals(self) -> dict[str, float]:
@@ -540,6 +735,12 @@ class NouveauDocModel(QObject):
         self.documentCodeChanged.emit()
         self._lines = []
         self._payments = []
+        self._next_payment_id = -1
+        self._payment_reference = ""
+        self.paymentReferenceChanged.emit()
+        self._payment_search_request = ("", "", 0)
+        self._payment_search_results = {"field": "", "query": "", "items": []}
+        self.paymentSearchChanged.emit()
         self._discount = Decimal(0)
         self._next_id = 1
         self.dataChanged.emit()
@@ -569,6 +770,17 @@ class NouveauDocModel(QObject):
                 }
                 for row in self._lines
             ],
+            "payments": [
+                {
+                    "paymentId": row.get("paymentId"),
+                    "reference": row.get("reference", row.get("code", "")),
+                    "description": row.get("description", ""),
+                    "amount": self._number(row.get("amount", "")),
+                    "date": row.get("date", ""),
+                    "method": row.get("method", ""),
+                }
+                for row in self._payments
+            ],
         }
 
     def _refresh_change_flag(self) -> None:
@@ -579,6 +791,18 @@ class NouveauDocModel(QObject):
         except ValueError:
             changed = True
         self._set_has_changes(changed)
+
+    def _refresh_payment_allocations(self) -> None:
+        available = max(Decimal(0), self._gross_total() - self._discount)
+        for payment in self._payments:
+            amount = self._number(payment.get("amount", 0))
+            allocated = (
+                self._number(payment.get("allocatedAmount", 0))
+                if payment.get("persisted")
+                else min(amount, available)
+            )
+            payment["allocatedAmount"] = float(allocated)
+            available = max(Decimal(0), available - allocated)
 
     @Slot("QVariantMap")
     def updateDraftState(self, header: dict[str, Any]) -> None:
@@ -662,6 +886,7 @@ class NouveauDocModel(QObject):
             self._lines = [line if row["id"] == editing_id else row for row in self._lines]
         else:
             self._lines = [*self._lines, line]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -669,6 +894,7 @@ class NouveauDocModel(QObject):
     @Slot(int)
     def removeLine(self, line_id: int) -> None:
         self._lines = [row for row in self._lines if row["id"] != line_id]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
 
@@ -682,18 +908,76 @@ class NouveauDocModel(QObject):
         except ValueError:
             self.validationFailed.emit("invalid_payment")
             return False
+        existing = next((row for row in self._payments if row["id"] == editing_id), None)
+        if existing and existing.get("persisted"):
+            self.validationFailed.emit("locked_payment")
+            return False
         payment = {
             **values,
-            "id": editing_id if editing_id >= 0 else self._id(),
+            "id": editing_id if existing else self._next_payment_id,
+            "paymentId": None,
+            "persisted": False,
             "amount": float(amount),
+            "allocatedAmount": 0.0,
             "date": payment_date.isoformat(),
             "code": values.get("code", "").strip(),
+            "reference": values.get("code", "").strip(),
             "description": values["description"].strip(),
         }
-        if editing_id >= 0:
+        if existing:
             self._payments = [payment if row["id"] == editing_id else row for row in self._payments]
         else:
             self._payments = [*self._payments, payment]
+            self._next_payment_id -= 1
+        self._refresh_payment_allocations()
+        if payment["allocatedAmount"] <= 0:
+            self._payments = [row for row in self._payments if row["id"] != payment["id"]]
+            self.validationFailed.emit("fully_paid_document")
+            return False
+        self._refresh_change_flag()
+        self.dataChanged.emit()
+        return True
+
+    @Slot("QVariantMap", "QVariantMap", result=bool)
+    def linkPayment(self, values: dict[str, Any], suggestion: dict[str, Any]) -> bool:
+        try:
+            payment_id = int(suggestion.get("paymentId") or 0)
+            requested = self._number(values.get("amount", ""))
+            remaining = self._number(suggestion.get("remaining", 0))
+            available = max(
+                Decimal(0),
+                self._gross_total()
+                - self._discount
+                - sum(
+                    (self._number(row.get("allocatedAmount", 0)) for row in self._payments),
+                    Decimal(0),
+                ),
+            )
+            if (
+                payment_id <= 0
+                or requested <= 0
+                or requested > remaining
+                or requested > available
+                or any(int(row.get("paymentId") or 0) == payment_id for row in self._payments)
+            ):
+                raise ValueError("Invalid payment allocation")
+        except (TypeError, ValueError):
+            self.validationFailed.emit("invalid_payment_allocation")
+            return False
+        payment = {
+            "id": payment_id,
+            "paymentId": payment_id,
+            "persisted": True,
+            "pendingLink": True,
+            "code": str(suggestion.get("code", "")),
+            "reference": str(suggestion.get("code", "")),
+            "description": str(suggestion.get("description", "")),
+            "amount": float(self._number(suggestion.get("amount", 0))),
+            "allocatedAmount": float(requested),
+            "date": str(suggestion.get("date", "")),
+            "method": str(suggestion.get("method", "")),
+        }
+        self._payments = [*self._payments, payment]
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -701,6 +985,7 @@ class NouveauDocModel(QObject):
     @Slot(int)
     def removePayment(self, payment_id: int) -> None:
         self._payments = [row for row in self._payments if row["id"] != payment_id]
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
 
@@ -717,6 +1002,7 @@ class NouveauDocModel(QObject):
             self.validationFailed.emit("invalid_discount")
             return False
         self._discount = amount
+        self._refresh_payment_allocations()
         self._refresh_change_flag()
         self.dataChanged.emit()
         return True
@@ -741,9 +1027,6 @@ class NouveauDocModel(QObject):
         except (ValueError, TypeError):
             self.validationFailed.emit("invalid_document")
             return
-        if self._payments:
-            self.saveFailed.emit("payments_not_supported")
-            return
         if self._discount > self._gross_total():
             self.validationFailed.emit("invalid_discount")
             return
@@ -753,6 +1036,7 @@ class NouveauDocModel(QObject):
                 "date": document_date.isoformat(),
                 "code": header["code"].strip(),
                 "lines": self._lines,
+                "payments": self._payments,
                 "discount": self._discount,
                 "automaticCode": self._editing_document_id is None
                 and header["code"].strip() == self._document_code,
@@ -928,6 +1212,13 @@ class NouveauDocModel(QObject):
         document.montant_net_ttc = net
         document.montant_paye = Decimal(0)
         document.montant_restant = net
+        sync_document_payments(
+            session,
+            document,
+            draft.get("payments", []),
+            user_id=draft["userId"],
+            direction=DReglementsSensReglement.ENTREE,
+        )
         # The decorator commits document and lines together, or rolls everything back.
         return {"id": document.id, "code": code}
 
@@ -1058,5 +1349,11 @@ class NouveauDocModel(QObject):
             Decimal("0.000001"), rounding=ROUND_HALF_UP
         )
         document.montant_net_ttc = net
-        document.montant_restant = net - document.montant_paye
+        sync_document_payments(
+            session,
+            document,
+            draft.get("payments", []),
+            user_id=draft["userId"],
+            direction=DReglementsSensReglement.ENTREE,
+        )
         return {"id": document.id, "code": code}

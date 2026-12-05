@@ -13,6 +13,7 @@ NouveauDocView {
     property bool opened: false
     property bool baselinePending: false
     property bool draftResolved: false
+    property bool returnToPaymentEditor: false
     // Installed by the Python launcher before loading the frame.
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocAchatsModel !== "undefined" ? nouveauDocAchatsModel : null
@@ -21,6 +22,7 @@ NouveauDocView {
     signal backRequested
     signal validationRequested
     signal saved
+    signal paymentRequested(int paymentId, string category)
 
     suppliers: backend ? backend.suppliers : []
     documentTypes: backend ? backend.documentTypes : []
@@ -43,9 +45,23 @@ NouveauDocView {
     paymentRows: backend ? backend.payments.map(function (payment) {
         return Object.assign({}, payment, {
             amountDisplay: root.formatMoney(payment.amount),
+            allocatedDisplay: root.formatMoney(payment.allocatedAmount),
             dateDisplay: Qt.formatDate(new Date(payment.date + "T00:00:00"), "dd/MM/yyyy")
         });
     }) : []
+    paymentSearchResults: {
+        var result = backend ? backend.paymentSearchResults : ({field: "", query: "", items: []});
+        var linkedIds = backend ? backend.payments.map(function(payment) {
+            return Number(payment.paymentId || 0);
+        }) : [];
+        return Object.assign({}, result, {
+            items: (result.items || []).filter(function(payment) {
+                return linkedIds.indexOf(Number(payment.paymentId)) < 0;
+            })
+        });
+    }
+    paymentSearchBusy: backend ? backend.paymentSearchBusy : false
+    paymentReferenceBusy: backend ? backend.paymentReferenceBusy : false
     computedDraft: backend ? backend.computeLine(linesTable.draft) : ({})
     computedEdit: backend ? backend.computeLine(linesTable.editDraft) : ({})
     totalHTText: formatMoney(backend ? backend.totals.ht : 0)
@@ -75,6 +91,7 @@ NouveauDocView {
         documentDate.value = new Date();
         documentDate.hasValue = true;
         paymentsTab.discountText = "0,00";
+        clearPaymentForm();
         if (backend) {
             backend.reset();
             backend.loadLookups();
@@ -84,7 +101,14 @@ NouveauDocView {
         Qt.callLater(function () {
             root.initializingDocument = false;
             root.trackDraft();
+            if (root.activeTab === 1)
+                root.preparePaymentTab();
         });
+    }
+
+    function refreshPayments() {
+        if (backend && sourceDocumentId > 0)
+            backend.refreshPayments(sourceDocumentId);
     }
 
     function headerDraft() {
@@ -128,6 +152,16 @@ NouveauDocView {
             return qsTr("Choisissez un article et saisissez une quantité, un prix et une TVA valides.");
         case "invalid_payment":
             return qsTr("Saisissez la description, un montant positif et une date valide.");
+        case "locked_payment":
+            return qsTr("Un règlement déjà enregistré doit être modifié depuis la page Règlements.");
+        case "fully_paid_document":
+            return qsTr("Ce document est déjà entièrement couvert par les règlements saisis.");
+        case "invalid_payment_reference":
+            return qsTr("Sélectionnez le règlement trouvé ou générez une nouvelle référence.");
+        case "invalid_payment_allocation":
+            return qsTr("Le montant à affecter dépasse le solde du règlement ou du document.");
+        case "duplicate_payment_code":
+            return qsTr("Cette référence de règlement existe déjà. Générez-en une nouvelle.");
         case "invalid_article":
             return qsTr("Un article n'existe plus. Recherchez-le à nouveau avant d'enregistrer.");
         case "invalid_discount":
@@ -156,8 +190,21 @@ NouveauDocView {
             date: paymentsTab.paymentDate.hasValue && paymentsTab.paymentDate.validationState !== "error" ? Qt.formatDate(paymentsTab.paymentDate.value, "yyyy-MM-dd") : "",
             method: paymentsTab.paymentMethod.currentText
         };
-        if (backend.addPayment(values, editingPaymentId))
+        if (paymentsTab.selectedPayment) {
+            if (backend.linkPayment(values, paymentsTab.selectedPayment)) {
+                clearPaymentForm();
+                backend.generatePaymentReference();
+            }
+            return;
+        }
+        if (!paymentsTab.editingPayment && values.code !== backend.paymentReference) {
+            errorMessage = validationMessage("invalid_payment_reference");
+            return;
+        }
+        if (backend.addPayment(values, editingPaymentId)) {
             clearPaymentForm();
+            backend.generatePaymentReference();
+        }
     }
 
     function clearPaymentForm() {
@@ -169,9 +216,40 @@ NouveauDocView {
         paymentsTab.paymentDate.text = "";
         paymentsTab.paymentDate.validationState = "default";
         paymentsTab.editingPayment = false;
+        paymentsTab.selectedPayment = null;
     }
 
+    function selectPayment(payment) {
+        var alreadyAllocated = paymentRows.reduce(function(sum, row) {
+            return sum + Number(row.allocatedAmount || 0);
+        }, 0);
+        var documentRemaining = Math.max(0, Number(backend ? backend.totals.ttc : 0) - alreadyAllocated);
+        paymentsTab.selectedPayment = payment;
+        paymentsTab.referenceText = payment.code;
+        paymentsTab.descriptionText = payment.description;
+        paymentsTab.amountText = String(Math.min(Number(payment.remaining), documentRemaining));
+        paymentsTab.paymentDate.value = new Date(payment.date + "T00:00:00");
+        paymentsTab.paymentDate.hasValue = true;
+        var index = paymentsTab.paymentMethods.indexOf(payment.method);
+        paymentsTab.paymentMethod.currentIndex = index >= 0 ? index : 0;
+        errorMessage = "";
+    }
+
+    function preparePaymentTab() {
+        if (backend && !paymentsTab.referenceText && !paymentsTab.selectedPayment)
+            backend.generatePaymentReference();
+    }
+
+    onActiveTabChanged: if (activeTab === 1)
+        preparePaymentTab()
+
     function editPayment(payment) {
+        if (payment.pendingLink)
+            return;
+        if (payment.persisted) {
+            paymentRequested(Number(payment.paymentId), "fournisseurs");
+            return;
+        }
         editingPaymentId = payment.id;
         paymentsTab.referenceText = payment.code;
         paymentsTab.descriptionText = payment.description;
@@ -208,11 +286,17 @@ NouveauDocView {
     function hasUnsavedChanges() {
         if (draftResolved)
             return false;
+        if (backend && !initializingDocument)
+            backend.updateDraftState(headerDraft());
         if (backend && backend.hasChanges)
             return true;
         if (documentMode === "duplicate")
             return true;
         return false;
+    }
+
+    function discardUnsavedChanges() {
+        draftResolved = true;
     }
 
     function requestBack() {
@@ -259,6 +343,16 @@ NouveauDocView {
         function onDataChanged() {
             root.errorMessage = "";
         }
+        function onPaymentReferenceChanged() {
+            if (!root.paymentsTab.selectedPayment && !root.paymentsTab.editingPayment)
+                root.paymentsTab.referenceText = root.backend.paymentReference;
+        }
+        function onPaymentSearchFailed() {
+            root.errorMessage = qsTr("Impossible de rechercher les règlements disponibles.");
+        }
+        function onPaymentReferenceFailed() {
+            root.errorMessage = qsTr("Impossible de générer une nouvelle référence de règlement.");
+        }
         function onValidationFailed(code) {
             root.errorMessage = root.validationMessage(code);
         }
@@ -268,8 +362,6 @@ NouveauDocView {
         function onSaveFailed(code) {
             if (code === "duplicate_code")
                 root.errorMessage = qsTr("Ce code document existe déjà pour ce type. Choisissez un autre code.");
-            else if (code === "payments_not_supported")
-                root.errorMessage = qsTr("Les règlements ne sont pas encore enregistrables ici. Retirez-les pour enregistrer le document et ses lignes.");
             else if (code === "preview_only")
                 root.errorMessage = qsTr("L'enregistrement n'est pas disponible en mode aperçu.");
             else if (code === "service_unavailable")
@@ -347,6 +439,42 @@ NouveauDocView {
         }
     }
     Connections {
+        target: root.paymentsTab.referenceField
+        function onSearchRequested(field, query) {
+            if (root.backend)
+                root.backend.searchPayments(field, query, Number(root.supplierPicker.currentValue || 0));
+        }
+        function onSuggestionSelected(payment) { root.selectPayment(payment); }
+        function onValueEdited(value) {
+            if (root.paymentsTab.selectedPayment
+                    && value !== root.paymentsTab.selectedPayment.code)
+                root.paymentsTab.selectedPayment = null;
+        }
+    }
+    Connections {
+        target: root.paymentsTab.descriptionField
+        function onSearchRequested(field, query) {
+            if (root.backend)
+                root.backend.searchPayments(field, query, Number(root.supplierPicker.currentValue || 0));
+        }
+        function onSuggestionSelected(payment) { root.selectPayment(payment); }
+        function onValueEdited(value) {
+            if (root.paymentsTab.selectedPayment
+                    && value !== root.paymentsTab.selectedPayment.description)
+                root.paymentsTab.selectedPayment = null;
+        }
+    }
+    Connections {
+        target: root.paymentsTab.regenerateButton
+        function onClicked() {
+            root.paymentsTab.selectedPayment = null;
+            root.paymentsTab.editingPayment = false;
+            root.paymentsTab.referenceText = "";
+            if (root.backend)
+                root.backend.generatePaymentReference();
+        }
+    }
+    Connections {
         target: root.paymentsTab.grid
         function onRowActivated(payment) {
             root.editPayment(payment);
@@ -389,7 +517,7 @@ NouveauDocView {
         objectName: "nouveauDocSaved"
         dialogType: "information"
         title: qsTr("Document enregistré")
-        confirmText: qsTr("Retour à la liste")
+        confirmText: root.returnToPaymentEditor ? qsTr("Retour au règlement") : qsTr("Retour à la liste")
         onClosed: root.backRequested()
     }
     ContextMenu {

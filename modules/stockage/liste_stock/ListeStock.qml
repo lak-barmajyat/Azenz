@@ -53,6 +53,13 @@ ListeStockView {
         });
         grid.selectedIds = [];
     }
+    function resetFilters() {
+        codeFilter.text = "";
+        typeFilter.currentIndex = 0;
+        fromDate.hasValue = false;
+        toDate.hasValue = false;
+        applyFilters();
+    }
     function requestAction(action, target) {
         if (busy)
             return;
@@ -137,13 +144,7 @@ ListeStockView {
     }
     Connections {
         target: root.resetButton
-        function onClicked() {
-            root.codeFilter.text = "";
-            root.typeFilter.currentIndex = 0;
-            root.fromDate.hasValue = false;
-            root.toDate.hasValue = false;
-            root.applyFilters();
-        }
+        function onClicked() { root.resetFilters(); }
     }
     Connections {
         target: root.grid
