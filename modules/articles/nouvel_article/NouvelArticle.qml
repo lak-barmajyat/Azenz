@@ -1,0 +1,135 @@
+import QtQuick
+import QtQuick.Dialogs
+import "../../../qml/components"
+
+NouvelArticleView {
+    id: root
+    property string mode: "new"
+    property int articleId: 0
+    property var originalValues: ({})
+    signal backRequested
+    signal familyRequested
+    signal saveRequested(var article)
+    signal saved
+
+    typeOptions: [
+        {text: qsTr("Marchandise"), value: "PRODUIT"},
+        {text: qsTr("Service"), value: "SERVICE"},
+        {text: qsTr("Numérique"), value: "NUMERIQUE"},
+        {text: qsTr("Matière première"), value: "MATIERE_PREMIERE"}
+    ]
+    vatOptions: [
+        {text: qsTr("0 %"), value: 0},
+        {text: qsTr("7 %"), value: 7},
+        {text: qsTr("10 %"), value: 10},
+        {text: qsTr("14 %"), value: 14},
+        {text: qsTr("20 %"), value: 20}
+    ]
+    Component.onCompleted: originalValues = collect()
+
+    function numberValue(field) {
+        var value = Number.fromLocaleString(Qt.locale("fr_FR"), field.text || "0");
+        return isFinite(value) ? value : 0;
+    }
+    function collect() {
+        return {
+            id: articleId,
+            code: codeField.text.trim(),
+            designation: designationField.text.trim(),
+            familyId: familyField.currentValue,
+            type: typeField.currentValue,
+            trackStock: stockCheck.checked,
+            minimumStock: numberValue(minimumStockField),
+            vat: vatField.currentValue,
+            purchaseHt: numberValue(purchaseHtField),
+            purchaseTtc: numberValue(purchaseTtcField),
+            saleHt: numberValue(saleHtField),
+            saleTtc: numberValue(saleTtcField),
+            imageUrl: imageSource
+        };
+    }
+    function hasUnsavedChanges() {
+        return JSON.stringify(collect()) !== JSON.stringify(originalValues);
+    }
+    function optionIndex(options, value) {
+        return options.findIndex(function(option) { return option.value === value; });
+    }
+    function decimalText(value) {
+        return Number(value || 0).toLocaleString(Qt.locale("fr_FR"), "f", 2);
+    }
+    function openArticle(action, article) {
+        var record = article || {};
+        mode = action;
+        articleId = record.id || 0;
+        codeField.text = record.code || "";
+        designationField.text = record.designation || "";
+        familyField.currentIndex = optionIndex(familyOptions, record.familyId);
+        typeField.currentIndex = Math.max(0, optionIndex(typeOptions, record.type || "PRODUIT"));
+        stockCheck.checked = record.trackStock !== false;
+        minimumStockField.text = decimalText(record.minimumStock);
+        vatField.currentIndex = Math.max(0, optionIndex(vatOptions, record.vat === undefined ? 20 : record.vat));
+        purchaseHtField.text = decimalText(record.purchaseHt);
+        purchaseTtcField.text = decimalText(record.purchaseTtc);
+        saleHtField.text = decimalText(record.saleHt);
+        saleTtcField.text = decimalText(record.saleTtc);
+        imageSource = record.imageUrl || "";
+        formError = "";
+        originalValues = collect();
+    }
+    function requestBack() {
+        if (hasUnsavedChanges())
+            leaveWarning.open();
+        else
+            backRequested();
+    }
+    function requestSave() {
+        if (!codeField.text.trim() || !designationField.text.trim()) {
+            formError = qsTr("Renseignez le code article et la désignation.");
+            codeField.validationState = codeField.text.trim() ? "default" : "error";
+            designationField.validationState = designationField.text.trim() ? "default" : "error";
+            return;
+        }
+        codeField.validationState = "default";
+        designationField.validationState = "default";
+        formError = "";
+        saveRequested(collect());
+    }
+    function saveCompleted() {
+        originalValues = collect();
+        saved();
+    }
+
+    Connections {
+        target: root.backButton
+        function onClicked() { root.requestBack(); }
+    }
+    Connections {
+        target: root.saveButton
+        function onClicked() { root.requestSave(); }
+    }
+    Connections {
+        target: root.addFamilyButton
+        function onClicked() { root.familyRequested(); }
+    }
+    Connections {
+        target: root.imageButton
+        function onClicked() { imageDialog.open(); }
+    }
+    FileDialog {
+        id: imageDialog
+        title: qsTr("Sélectionner une image de l'article")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg)")]
+        onAccepted: root.imageSource = selectedFile.toString()
+    }
+    AzenzDialog {
+        id: leaveWarning
+        dialogType: "warning"
+        title: qsTr("Modifications non enregistrées")
+        message: qsTr("Quitter sans enregistrer cet article ?")
+        onAccepted: {
+            root.originalValues = root.collect();
+            root.backRequested();
+        }
+    }
+}
