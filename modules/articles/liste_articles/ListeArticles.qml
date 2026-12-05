@@ -5,20 +5,26 @@ ListeArticlesView {
     id: root
     property var sourceRows: []
     property var sourceFamilies: []
+    property string backendError: ""
     property var appliedFilters: ({code: "", designation: "", familyCode: "", family: ""})
     property var pendingDelete: []
     signal actionRequested(string action, var records)
 
+    // qmllint disable unqualified
+    readonly property var backend: typeof listeArticlesModel !== "undefined" ? listeArticlesModel : null
+    // qmllint enable unqualified
+
     readonly property var selectedRecords: records.filter(function(row) {
         return grid.selectedIds.indexOf(row.id) >= 0;
     })
-    familyCodes: [{text: qsTr("Tous les codes"), value: ""}].concat(sourceFamilies.map(function(family) {
+    readonly property var availableFamilies: backend ? backend.families : sourceFamilies
+    familyCodes: [{text: qsTr("Tous les codes"), value: ""}].concat(availableFamilies.map(function(family) {
         return {text: String(family.code || ""), value: String(family.code || "")};
     }))
-    families: [{text: qsTr("Toutes les familles"), value: ""}].concat(sourceFamilies.map(function(family) {
+    families: [{text: qsTr("Toutes les familles"), value: ""}].concat(availableFamilies.map(function(family) {
         return {text: String(family.name || ""), value: String(family.name || "")};
     }))
-    records: sourceRows.filter(function(row) {
+    records: (backend ? backend.records : sourceRows).filter(function(row) {
         var filters = root.appliedFilters;
         return String(row.code || "").toLowerCase().indexOf(filters.code) >= 0
             && String(row.designation || "").toLowerCase().indexOf(filters.designation) >= 0
@@ -35,6 +41,26 @@ ListeArticlesView {
         {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right", width: 80},
         {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 140}
     ]
+
+    Component.onCompleted: {
+        if (backend)
+            backend.refresh();
+    }
+
+    Connections {
+        target: root.backend
+        function onDataChanged() { root.backendError = ""; }
+        function onLoadFailed(code) {
+            root.backendError = qsTr("Impossible de charger les articles.");
+            backendErrorDialog.open();
+        }
+        function onDeleteFailed(code) {
+            root.backendError = code === "article_in_use"
+                    ? qsTr("Cet article est déjà utilisé et ne peut pas être supprimé.")
+                    : qsTr("Impossible de supprimer l'article.");
+            backendErrorDialog.open();
+        }
+    }
 
     function applyFilters() {
         appliedFilters = {
@@ -97,9 +123,21 @@ ListeArticlesView {
         title: qsTr("Confirmer la suppression")
         message: qsTr("Supprimer %n article(s) sélectionné(s) ?", "", root.pendingDelete.length)
         onAccepted: {
-            root.actionRequested("delete", root.pendingDelete);
+            if (root.backend) {
+                root.backend.deleteArticles(root.pendingDelete.map(function(record) {
+                    return record.id;
+                }));
+            } else {
+                root.actionRequested("delete", root.pendingDelete);
+            }
             root.pendingDelete = [];
         }
         onRejected: root.pendingDelete = []
+    }
+    AzenzDialog {
+        id: backendErrorDialog
+        dialogType: "error"
+        title: qsTr("Erreur")
+        message: root.backendError
     }
 }

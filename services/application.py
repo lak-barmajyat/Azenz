@@ -6,6 +6,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from modules.achats.liste_achats.model import ListeAchatsModel
 from modules.achats.nouveau_doc import NouveauDocModel as NouveauDocAchatsModel
+from modules.articles.liste_articles import ListeArticlesModel
+from modules.articles.nouvel_article import NouvelArticleModel
 from modules.login.model import LoginModel
 from modules.reglements.liste_reglements import ListeReglementsModel
 from modules.reglements.nouveau_reglement import NouveauReglementModel
@@ -29,17 +31,21 @@ def run_application(argv: list[str]) -> int:
     document_model = NouveauDocModel(engine, user_session=user_session)
     purchase_document_model = NouveauDocAchatsModel(engine, user_session=user_session)
     stock_document_model = NouveauDocumentModel(engine, user_session=user_session)
+    article_editor_model = NouvelArticleModel(engine, user_session=user_session)
     app.aboutToQuit.connect(document_model.shutdown)
     app.aboutToQuit.connect(purchase_document_model.shutdown)
     app.aboutToQuit.connect(stock_document_model.shutdown)
+    app.aboutToQuit.connect(article_editor_model.shutdown)
     app.aboutToQuit.connect(connection_monitor.shutdown)
     engine.rootContext().setContextProperty("nouveauDocModel", document_model)
     engine.rootContext().setContextProperty("nouveauDocAchatsModel", purchase_document_model)
     engine.rootContext().setContextProperty("nouveauDocumentModel", stock_document_model)
+    engine.rootContext().setContextProperty("nouvelArticleModel", article_editor_model)
     model = LoginModel(engine, user_session=user_session)
     sales_model = ListeVentesModel(engine)
     purchase_model = ListeAchatsModel(engine)
     stock_model = ListeStockModel(engine)
+    article_model = ListeArticlesModel(engine)
     payments_model = ListeReglementsModel(engine)
     payment_editor_model = NouveauReglementModel(engine, user_session=user_session)
     engine.addImportPath(str(PROJECT_ROOT))
@@ -48,6 +54,7 @@ def run_application(argv: list[str]) -> int:
     engine.rootContext().setContextProperty("listeVentesModel", sales_model)
     engine.rootContext().setContextProperty("listeAchatsModel", purchase_model)
     engine.rootContext().setContextProperty("listeStockModel", stock_model)
+    engine.rootContext().setContextProperty("listeArticlesModel", article_model)
     engine.rootContext().setContextProperty("listeReglementsModel", payments_model)
     engine.rootContext().setContextProperty("nouveauReglementModel", payment_editor_model)
     engine.rootContext().setContextProperty("databaseConnectionMonitor", connection_monitor)
@@ -55,6 +62,7 @@ def run_application(argv: list[str]) -> int:
     app.aboutToQuit.connect(sales_model.shutdown)
     app.aboutToQuit.connect(purchase_model.shutdown)
     app.aboutToQuit.connect(stock_model.shutdown)
+    app.aboutToQuit.connect(article_model.shutdown)
     app.aboutToQuit.connect(payments_model.shutdown)
     app.aboutToQuit.connect(payment_editor_model.shutdown)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "App.qml")))

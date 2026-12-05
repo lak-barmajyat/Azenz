@@ -186,9 +186,10 @@ ShellView {
             visible: root.currentPage === "articles/new"
             source: "../articles/nouvel_article/NouvelArticle.qml"
             onLoaded: {
-                item.familyOptions = root.articleFamilies.map(function(family) {
-                    return {text: family.name, value: family.id};
-                });
+                if (root.previewMode)
+                    item.familyOptions = root.articleFamilies.map(function(family) {
+                        return {text: family.name, value: family.id};
+                    });
                 root.consumeArticleOpen();
             }
         }
@@ -541,7 +542,11 @@ ShellView {
         function onBackRequested() { root.showPage("articles"); }
         function onSaveRequested(article) { root.articleSaveRequested(article); }
         function onFamilyRequested() { root.articleFamilyRequested(); }
-        function onSaved() { root.showPage("articles"); }
+        function onSaved() {
+            if (root.articleList && root.articleList.backend)
+                root.articleList.backend.refresh();
+            root.showPage("articles");
+        }
     }
 
     onPageDataChanged: if (root.sales)
@@ -561,7 +566,7 @@ ShellView {
     onArticleFamiliesChanged: {
         if (root.articleList)
             root.articleList.sourceFamilies = articleFamilies;
-        if (root.articleEditor)
+        if (root.previewMode && root.articleEditor)
             root.articleEditor.familyOptions = articleFamilies.map(function(family) {
                 return {text: family.name, value: family.id};
             });

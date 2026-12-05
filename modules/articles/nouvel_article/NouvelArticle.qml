@@ -6,11 +6,19 @@ NouvelArticleView {
     id: root
     property string mode: "new"
     property int articleId: 0
+    property int pendingFamilyId: 0
     property var originalValues: ({})
     signal backRequested
     signal familyRequested
     signal saveRequested(var article)
     signal saved
+
+    // qmllint disable unqualified
+    readonly property var backend: typeof nouvelArticleModel !== "undefined" ? nouvelArticleModel : null
+    // qmllint enable unqualified
+
+    familyOptions: backend ? backend.families : []
+    busy: backend ? backend.busy : false
 
     typeOptions: [
         {text: qsTr("Marchandise"), value: "PRODUIT"},
@@ -25,7 +33,11 @@ NouvelArticleView {
         {text: qsTr("14 %"), value: 14},
         {text: qsTr("20 %"), value: 20}
     ]
-    Component.onCompleted: originalValues = collect()
+    Component.onCompleted: {
+        originalValues = collect();
+        if (backend)
+            backend.loadFamilies();
+    }
 
     function numberValue(field) {
         var value = Number.fromLocaleString(Qt.locale("fr_FR"), field.text || "0");
@@ -61,9 +73,10 @@ NouvelArticleView {
         var record = article || {};
         mode = action;
         articleId = record.id || 0;
+        pendingFamilyId = Number(record.familyId || 0);
         codeField.text = record.code || "";
         designationField.text = record.designation || "";
-        familyField.currentIndex = optionIndex(familyOptions, record.familyId);
+        familyField.currentIndex = optionIndex(familyOptions, pendingFamilyId);
         typeField.currentIndex = Math.max(0, optionIndex(typeOptions, record.type || "PRODUIT"));
         stockCheck.checked = record.trackStock !== false;
         minimumStockField.text = decimalText(record.minimumStock);
@@ -92,11 +105,42 @@ NouvelArticleView {
         codeField.validationState = "default";
         designationField.validationState = "default";
         formError = "";
-        saveRequested(collect());
+        if (backend)
+            backend.saveArticle(collect());
+        else
+            saveRequested(collect());
     }
     function saveCompleted() {
         originalValues = collect();
         saved();
+    }
+
+    Connections {
+        target: root.backend
+        function onFamiliesChanged() {
+            root.familyField.currentIndex = root.optionIndex(
+                root.familyOptions, root.pendingFamilyId
+            );
+            root.originalValues = root.collect();
+        }
+        function onLookupsFailed(code) {
+            root.formError = qsTr("Impossible de charger les familles d'articles.");
+        }
+        function onValidationFailed(code) {
+            root.formError = qsTr("Vérifiez les informations saisies.");
+        }
+        function onSaveFailed(code) {
+            root.formError = code === "duplicate_code"
+                    ? qsTr("Ce code article existe déjà.")
+                    : code === "invalid_family" ? qsTr("La famille sélectionnée n'existe plus.")
+                    : code === "invalid_vat" ? qsTr("Le taux de TVA sélectionné n'existe pas.")
+                    : code === "not_found" ? qsTr("L'article à modifier n'existe plus.")
+                    : qsTr("Impossible d'enregistrer l'article.");
+        }
+        function onArticleSaved(articleId) {
+            root.articleId = articleId;
+            root.saveCompleted();
+        }
     }
 
     Connections {
