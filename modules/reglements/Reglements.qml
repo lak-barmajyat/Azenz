@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Dialogs
 import "../../qml/components"
-import "ReglementsSample.js" as Sample
 
 ReglementsView {
     id: root
@@ -90,7 +89,7 @@ ReglementsView {
             return;
         applyFilters();
         if (previewMode)
-            backend.setPreviewRecords(sourceRows.length ? sourceRows : Sample.rows.slice());
+            backend.setPreviewRecords(sourceRows);
         else
             backend.refresh();
     }

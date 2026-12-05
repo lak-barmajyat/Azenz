@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from database.models.d_document_reglements import DDocumentReglements
@@ -24,6 +24,73 @@ MODE_VALUES = {
     "Carte Bancaire": "CARTE",
 }
 MODE_LABELS = {value: label for label, value in MODE_VALUES.items()}
+
+
+def next_payment_reference(session: Session, payment_date: date | None = None) -> str:
+    effective_date = payment_date or date.today()
+    prefix = f"REG-{effective_date.year}-"
+    last_code = session.scalar(
+        select(DReglements.code_reglement)
+        .where(DReglements.code_reglement.like(f"{prefix}%"))
+        .order_by(DReglements.id.desc())
+        .limit(1)
+    )
+    return next_code(last_code, prefix=prefix, width=4)
+
+
+def search_available_payments(
+    session: Session,
+    *,
+    tier_id: int,
+    direction: DReglementsSensReglement,
+    field: str,
+    query: str,
+) -> list[dict[str, Any]]:
+    normalized = query.strip()
+    if tier_id <= 0 or field not in {"reference", "description"} or not normalized:
+        return []
+    escaped = normalized.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+    pattern = f"%{escaped}%"
+    criterion = (
+        or_(
+            DReglements.code_reglement.ilike(pattern, escape="\\"),
+            DReglements.reference_piece.ilike(pattern, escape="\\"),
+        )
+        if field == "reference"
+        else DReglements.description.ilike(pattern, escape="\\")
+    )
+    rows = session.scalars(
+        select(DReglements)
+        .where(
+            DReglements.tier_id == tier_id,
+            DReglements.sens_reglement == direction,
+            DReglements.statut_reglement.in_(
+                [
+                    DReglementsStatutReglement.VALIDE,
+                    DReglementsStatutReglement.IMPUTE_PARTIEL,
+                ]
+            ),
+            DReglements.montant_restant > 0,
+            criterion,
+        )
+        .order_by(DReglements.date_reglement.desc(), DReglements.id.desc())
+        .limit(20)
+    )
+    return [
+        {
+            "id": payment.id,
+            "paymentId": payment.id,
+            "code": payment.code_reglement,
+            "reference": payment.code_reglement,
+            "pieceReference": payment.reference_piece or "",
+            "description": payment.description or "",
+            "amount": float(payment.montant_total),
+            "remaining": float(payment.montant_restant),
+            "date": payment.date_reglement.date().isoformat(),
+            "method": MODE_LABELS.get(payment.mode_reglement or "", payment.mode_reglement or ""),
+        }
+        for payment in rows
+    ]
 
 
 def load_document_payments(session: Session, document_id: int) -> list[dict[str, Any]]:
@@ -79,13 +146,19 @@ def sync_document_payments(
     )
     existing_by_payment = {link.reglement_id: link for link in existing_links}
     retained_ids: set[int] = set()
+    pending_links: list[dict[str, Any]] = []
     new_payments: list[dict[str, Any]] = []
+    requested_payment_ids: set[int] = set()
     for row in payments:
         payment_id = int(row.get("paymentId") or 0)
         if payment_id:
-            if payment_id not in existing_by_payment or payment_id in retained_ids:
+            if payment_id in requested_payment_ids:
                 raise ValueError("invalid_payment")
-            retained_ids.add(payment_id)
+            requested_payment_ids.add(payment_id)
+            if payment_id in existing_by_payment:
+                retained_ids.add(payment_id)
+            else:
+                pending_links.append(row)
         else:
             new_payments.append(row)
 
@@ -109,13 +182,45 @@ def sync_document_payments(
     if allocated > document.montant_net_ttc:
         raise ValueError("invalid_allocation")
 
+    available = document.montant_net_ttc - allocated
+    for row in pending_links:
+        payment_id = int(row["paymentId"])
+        payment = session.scalar(
+            select(DReglements).where(DReglements.id == payment_id).with_for_update()
+        )
+        try:
+            requested = Decimal(str(row.get("allocatedAmount", "0"))).quantize(Decimal("0.000001"))
+        except InvalidOperation as error:
+            raise ValueError("invalid_payment") from error
+        if (
+            payment is None
+            or payment.statut_reglement == DReglementsStatutReglement.ANNULE
+            or payment.tier_id != document.tier_id
+            or payment.sens_reglement != direction
+            or requested <= 0
+            or requested > payment.montant_restant
+            or requested > available
+        ):
+            raise ValueError("invalid_allocation")
+        session.add(
+            DDocumentReglements(
+                document_id=document.id,
+                reglement_id=payment.id,
+                montant_affecte=requested,
+                type_affectation="REGLEMENT",
+                cree_par=user_id,
+            )
+        )
+        affected_payment_ids.add(payment.id)
+        allocated += requested
+        available -= requested
+
     last_code = session.scalar(
         select(DReglements.code_reglement)
         .order_by(DReglements.id.desc())
         .limit(1)
         .with_for_update()
     )
-    available = document.montant_net_ttc - allocated
     for row in new_payments:
         try:
             amount = Decimal(str(row.get("amount", "0"))).quantize(Decimal("0.000001"))
@@ -126,7 +231,17 @@ def sync_document_payments(
         if amount <= 0 or not description or available <= 0:
             raise ValueError("invalid_payment")
         allocation = min(amount, available)
-        last_code = next_code(last_code, prefix=f"REG-{payment_date.year}-", width=4)
+        requested_code = str(row.get("code", "")).strip()
+        if requested_code:
+            if session.scalar(
+                select(DReglements.id)
+                .where(DReglements.code_reglement == requested_code)
+                .with_for_update()
+            ):
+                raise ValueError("duplicate_payment_code")
+            last_code = requested_code
+        else:
+            last_code = next_code(last_code, prefix=f"REG-{payment_date.year}-", width=4)
         payment = DReglements(
             code_reglement=last_code,
             tier_id=document.tier_id,

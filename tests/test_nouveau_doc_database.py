@@ -270,7 +270,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
         self.assertTrue(
             self.model.addPayment(
                 {
-                    "code": "VIR-001",
+                    "code": "REG-2026-0001",
                     "description": "Acompte",
                     "amount": "40",
                     "date": "2026-11-14",
@@ -286,7 +286,7 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             payment = session.scalar(select(DReglements))
             allocation = session.scalar(select(DDocumentReglements))
             self.assertEqual(payment.sens_reglement, "ENTREE")
-            self.assertEqual(payment.reference_piece, "VIR-001")
+            self.assertEqual(payment.reference_piece, "REG-2026-0001")
             self.assertEqual(allocation.montant_affecte, document.montant_net_ttc)
             self.assertEqual(payment.montant_restant, Decimal("40") - document.montant_net_ttc)
             self.assertEqual(document.montant_paye, document.montant_net_ttc)
@@ -311,6 +311,29 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(payment.montant_restant, Decimal("40"))
             self.assertEqual(document.montant_paye, 0)
             self.assertEqual(document.montant_restant, document.montant_net_ttc)
+
+        suggestions = self.model._query_payment_search("reference", "REG-", 1)
+        self.assertEqual([row["paymentId"] for row in suggestions], [payment.id])
+        self.assertEqual(self.model._query_payment_reference(), "REG-2026-0002")
+        self.model._payments = []
+        self.assertTrue(self.model.linkPayment({"amount": "15"}, suggestions[0]))
+        loaded = self.model._query_document(result["id"])
+        self.model._update_document(
+            {
+                **loaded["header"],
+                "editingDocumentId": result["id"],
+                "lines": loaded["lines"],
+                "payments": self.model.payments,
+                "discount": Decimal(loaded["discount"]),
+                "userId": None,
+            }
+        )
+        with Session(self.engine) as session:
+            document = session.get(DDocuments, result["id"])
+            payment = session.get(DReglements, payment.id)
+            self.assertEqual(document.montant_paye, Decimal("15"))
+            self.assertEqual(document.montant_restant, document.montant_net_ttc - Decimal("15"))
+            self.assertEqual(payment.montant_restant, Decimal("25"))
 
     def test_load_and_update_existing_document_and_lines(self):
         self.add_line()
@@ -425,6 +448,31 @@ class NouveauDocDatabaseTests(unittest.TestCase):
             self.assertEqual(payment.statut_reglement, "IMPUTE_PARTIEL")
             self.assertEqual(document.montant_paye, Decimal("60"))
             self.assertEqual(document.montant_restant, Decimal("140"))
+
+        with Session(self.engine) as session, session.begin():
+            document = session.get(DDocuments, 50)
+            document.montant_paye = Decimal(0)
+            document.montant_restant = Decimal("200")
+            session.add(
+                DDocuments(
+                    id=51,
+                    type_document_id=1,
+                    code_document="FA-LEGACY-BALANCE",
+                    tier_id=1,
+                    montant_net_ttc=Decimal("200"),
+                    montant_paye=Decimal("60"),
+                    montant_restant=Decimal("140"),
+                    status="VALIDE",
+                    date_document=datetime(2026, 11, 27),
+                )
+            )
+        loaded = editor._load_editor("new", 0, "clients")
+        option = next(row for row in loaded["documents"] if row["value"] == 50)
+        self.assertEqual(option["paid"], 60.0)
+        self.assertEqual(option["remaining"], 140.0)
+        legacy_option = next(row for row in loaded["documents"] if row["value"] == 51)
+        self.assertEqual(legacy_option["paid"], 60.0)
+        self.assertEqual(legacy_option["remaining"], 140.0)
 
         with self.assertRaisesRegex(ValueError, "locked_payment"):
             editor._persist({**payload, "id": created["id"], "amount": "110"})

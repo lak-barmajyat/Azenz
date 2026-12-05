@@ -1,0 +1,91 @@
+import os
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+from PySide6.QtCore import Q_ARG, QMetaObject, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ShellHistoryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QGuiApplication.instance() or QGuiApplication([])
+
+    def setUp(self) -> None:
+        self.engine = QQmlEngine()
+        self.engine.addImportPath(str(ROOT / "qml"))
+        self.component = QQmlComponent(
+            self.engine, QUrl.fromLocalFile(str(ROOT / "modules/shell/Shell.qml"))
+        )
+        self.shell = self.component.create()
+        self.assertIsNotNone(self.shell, [error.toString() for error in self.component.errors()])
+
+    def tearDown(self) -> None:
+        self.engine.deleteLater()
+        self.app.processEvents()
+
+    def invoke(self, method: str, *arguments: object) -> None:
+        invoked = QMetaObject.invokeMethod(
+            self.shell,
+            method,
+            Qt.ConnectionType.DirectConnection,
+            *(Q_ARG("QVariant", argument) for argument in arguments),
+        )
+        self.assertTrue(invoked)
+
+    def test_back_navigation_collapses_two_page_cycle(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("showPage", "payments", True)
+        self.invoke("showPage", "sales", True)
+
+        self.invoke("goBack", "dashboard")
+        self.assertEqual(self.shell.property("currentPage"), "payments")
+        self.assertEqual(self.shell.property("pageHistory").toVariant(), ["dashboard"])
+
+        self.invoke("goBack", "dashboard")
+        self.assertEqual(self.shell.property("currentPage"), "dashboard")
+        self.assertEqual(self.shell.property("pageHistory").toVariant(), [])
+
+    def test_back_navigation_walks_backward_without_recording(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("showPage", "sales/new", True)
+        self.invoke("showPage", "payments/edit", True)
+
+        self.invoke("goBack", "payments")
+        self.assertEqual(self.shell.property("currentPage"), "sales/new")
+
+        self.invoke("goBack", "sales")
+        self.assertEqual(self.shell.property("currentPage"), "sales")
+
+        self.invoke("goBack", "dashboard")
+        self.assertEqual(self.shell.property("currentPage"), "dashboard")
+
+    def test_second_module_click_resets_restored_page_to_list(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("showPage", "sales/new", True)
+        self.invoke("navigateModule", "purchases")
+
+        self.invoke("navigateModule", "sales")
+        self.assertEqual(self.shell.property("currentPage"), "sales/new")
+
+        self.invoke("navigateModule", "sales")
+        self.assertEqual(self.shell.property("currentPage"), "sales")
+        self.assertEqual(self.shell.property("lastModulePages").toVariant()["sales"], "sales")
+        self.assertNotIn("sales/new", self.shell.property("pageHistory").toVariant())
+
+    def test_payments_module_loads_on_navigation(self) -> None:
+        self.invoke("navigateModule", "payments")
+        self.app.processEvents()
+
+        self.assertEqual(self.shell.property("currentPage"), "payments")
+        self.assertIsNotNone(self.shell.property("payments"))
+
+
+if __name__ == "__main__":
+    unittest.main()

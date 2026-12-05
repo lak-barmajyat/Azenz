@@ -68,6 +68,9 @@ NouveauDocumentView {
             return rows.length > 0 || commentField.text.trim() !== "";
         return draftState() !== savedDraftState;
     }
+    function discardUnsavedChanges() {
+        draftResolved = true;
+    }
     function requestBack() {
         if (hasUnsavedChanges()) {
             pendingLeaveAction = "back";

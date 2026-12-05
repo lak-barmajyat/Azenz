@@ -19,18 +19,6 @@ ReglementEditorView {
         return Number(option.tierId) === root.selectedTierId
                && !root.allocations.some(function(row) { return row.documentId === option.value; });
     }) : []
-    readonly property var availableDocuments: eligibleDocuments.map(function(option) {
-        return {
-            id: option.value,
-            documentId: option.value,
-            documentCode: option.code,
-            documentType: option.type,
-            date: option.date,
-            total: option.total,
-            paid: option.paid,
-            remaining: option.remaining
-        };
-    })
     readonly property real paymentAmount: numberValue(amountField.text)
     readonly property real allocatedAmount: allocations.reduce(function(sum, row) {
         return sum + Number(row.amount || 0);
@@ -45,12 +33,15 @@ ReglementEditorView {
         return dirty;
     }
 
+    function discardUnsavedChanges() {
+        dirty = false;
+    }
+
     busy: backend ? backend.busy : false
     financialLocked: financialFieldsLocked
     paymentReadOnly: readOnlyPayment
     tierOptions: backend ? backend.tiers : []
     documentOptions: eligibleDocuments
-    availableDocumentRows: availableDocuments
     allocationRows: allocations
     paymentTotalText: formatMoney(paymentAmount)
     allocatedTotalText: formatMoney(allocatedAmount)
@@ -83,16 +74,44 @@ ReglementEditorView {
     }
 
     function numberValue(value) {
-        var parsed = Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+        if (typeof value === "number")
+            return isFinite(value) ? value : 0;
+        var normalized = String(value || "").trim().replace(/[\s\u00a0\u202f]/g, "");
+        if (!normalized)
+            return 0;
+        if (normalized.indexOf(",") >= 0)
+            normalized = normalized.replace(/\./g, "").replace(",", ".");
+        var parsed = Number(normalized);
         return isFinite(parsed) ? parsed : 0;
+    }
+
+    function currencyUnits(value) {
+        return Math.round(numberValue(value) * 100);
+    }
+
+    function exceedsCurrencyBalance(value, balance) {
+        return currencyUnits(value) > currencyUnits(balance);
+    }
+
+    function boundedAllocation(value, documentBalance, paymentBalance) {
+        return Math.min(
+            numberValue(value), numberValue(documentBalance), numberValue(paymentBalance)
+        );
     }
 
     function formatMoney(value) {
         return Number(value || 0).toLocaleString(Qt.locale("fr_MA"), "f", 2) + " MAD";
     }
 
-    function fillMaximumAllocation(index) {
-        var option = index >= 0 && index < eligibleDocuments.length ? eligibleDocuments[index] : null;
+    function selectedDocument() {
+        var documentId = Number(documentPicker.currentValue || 0);
+        return eligibleDocuments.find(function(option) {
+            return Number(option.value) === documentId;
+        }) || null;
+    }
+
+    function fillMaximumAllocation() {
+        var option = selectedDocument();
         if (!option) {
             allocationAmountField.text = "";
             return;
@@ -106,20 +125,22 @@ ReglementEditorView {
     }
 
     function addAllocation() {
-        var option = documentPicker.currentIndex >= 0 ? eligibleDocuments[documentPicker.currentIndex] : null;
+        var option = selectedDocument();
         var value = numberValue(allocationAmountField.text);
         if (!option || !isFinite(value) || value <= 0) {
             errorMessage = qsTr("Sélectionnez un document et saisissez un montant valide.");
             return;
         }
-        if (value > Number(option.remaining)) {
+        var documentRemaining = numberValue(option.remaining);
+        if (exceedsCurrencyBalance(value, documentRemaining)) {
             errorMessage = qsTr("Le montant dépasse le solde restant du document.");
             return;
         }
-        if (value > unallocatedAmount) {
+        if (exceedsCurrencyBalance(value, unallocatedAmount)) {
             errorMessage = qsTr("Le montant dépasse le solde disponible du règlement.");
             return;
         }
+        value = boundedAllocation(value, documentRemaining, unallocatedAmount);
         allocations = allocations.concat([{
             id: option.value,
             documentId: option.value,
@@ -199,13 +220,7 @@ ReglementEditorView {
     Connections { target: root.tierPicker; function onActivated(index) { root.markDirty(); } }
     Connections {
         target: root.documentPicker
-        function onActivated(index) { root.fillMaximumAllocation(index); }
-    }
-    Connections {
-        target: root.availableDocumentGrid
-        function onRowActivated(document) {
-            root.documentRequested(Number(document.documentId), root.category);
-        }
+        function onActivated(index) { root.fillMaximumAllocation(); }
     }
     Connections {
         target: root.allocationGrid

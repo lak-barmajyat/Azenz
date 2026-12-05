@@ -9,6 +9,9 @@ Rectangle {
     id: root
     property var articleRows: []
     property var paymentRows: []
+    property var paymentSearchResults: ({field: "", query: "", items: []})
+    property bool paymentSearchBusy: false
+    property bool paymentReferenceBusy: false
     property var clients: []
     property var articleSearchResults: ({
             field: "",
@@ -389,6 +392,7 @@ Rectangle {
                             height: implicitHeight
                             property var paymentMethods: [qsTr("Virement Bancaire"), qsTr("Chèque"), qsTr("Traite"), qsTr("Espèces"), qsTr("Carte Bancaire")]
                             property bool editingPayment: false
+                            property var selectedPayment: null
                             property alias discountText: discount.text
                             property alias referenceText: reference.text
                             property alias descriptionText: description.text
@@ -398,6 +402,9 @@ Rectangle {
                             property alias applyButton: apply
                             property alias addButton: add
                             property alias grid: paymentGrid
+                            property alias referenceField: reference
+                            property alias descriptionField: description
+                            property alias regenerateButton: regenerateReference
                             spacing: 8
 
                             Rectangle {
@@ -468,10 +475,25 @@ Rectangle {
                                             font.pixelSize: 10
                                             color: Colors.textSecondary
                                         }
-                                        AzenzTextField {
-                                            id: reference
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            placeholderText: qsTr("Référence")
+                                            spacing: 4
+                                            SearchEntryField {
+                                                id: reference
+                                                Layout.fillWidth: true
+                                                searchKey: "reference"
+                                                primaryKey: "reference"
+                                                secondaryKey: "description"
+                                                suggestions: root.paymentSearchResults.field === "reference" ? root.paymentSearchResults.items : []
+                                                searchBusy: root.paymentSearchBusy && root.paymentSearchResults.field === "reference"
+                                                placeholderText: qsTr("Référence")
+                                            }
+                                            IconButton {
+                                                id: regenerateReference
+                                                iconName: "refresh"
+                                                tooltip: qsTr("Générer une nouvelle référence")
+                                                loading: root.paymentReferenceBusy
+                                            }
                                         }
                                     }
                                     ColumnLayout {
@@ -482,9 +504,14 @@ Rectangle {
                                             font.pixelSize: 10
                                             color: Colors.textSecondary
                                         }
-                                        AzenzTextField {
+                                        SearchEntryField {
                                             id: description
                                             Layout.fillWidth: true
+                                            searchKey: "description"
+                                            primaryKey: "description"
+                                            secondaryKey: "reference"
+                                            suggestions: root.paymentSearchResults.field === "description" ? root.paymentSearchResults.items : []
+                                            searchBusy: root.paymentSearchBusy && root.paymentSearchResults.field === "description"
                                             placeholderText: qsTr("Description du règlement")
                                         }
                                     }
@@ -534,7 +561,7 @@ Rectangle {
                                     }
                                     AzenzButton {
                                         id: add
-                                        text: paymentPanel.editingPayment ? qsTr("Mettre à jour") : qsTr("Ajouter règlement")
+                                        text: paymentPanel.editingPayment ? qsTr("Mettre à jour") : paymentPanel.selectedPayment ? qsTr("Lier règlement") : qsTr("Ajouter règlement")
                                         iconName: "add"
                                         Layout.alignment: Qt.AlignBottom
                                         Layout.fillWidth: true

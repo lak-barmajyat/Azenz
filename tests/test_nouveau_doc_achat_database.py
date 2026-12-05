@@ -293,6 +293,8 @@ class NouveauDocAchatDatabaseTests(unittest.TestCase):
             self.assertEqual(payment.montant_restant, Decimal("100") - document.montant_net_ttc)
             self.assertEqual(document.montant_paye, document.montant_net_ttc)
             self.assertEqual(document.montant_restant, 0)
+        suggestions = self.model._query_payment_search("description", "Acompte", 1)
+        self.assertEqual([row["paymentId"] for row in suggestions], [payment.id])
 
     def test_load_and_update_existing_document_and_lines(self):
         self.add_line()

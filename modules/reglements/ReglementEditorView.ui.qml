@@ -12,7 +12,6 @@ Rectangle {
     property bool paymentReadOnly: false
     property var tierOptions: []
     property var documentOptions: []
-    property var availableDocumentRows: []
     property var allocationRows: []
     property string paymentTotalText: "0,00 MAD"
     property string allocatedTotalText: "0,00 MAD"
@@ -31,7 +30,6 @@ Rectangle {
     property alias addAllocationButton: addAllocation
     property alias removeAllocationButton: removeAllocation
     property alias allocationGrid: allocationGrid
-    property alias availableDocumentGrid: availableDocumentGrid
     property alias backButton: back
     property alias saveButton: save
 
@@ -121,27 +119,6 @@ Rectangle {
                 AzenzButton { id: addAllocation; text: qsTr("Ajouter"); iconName: "add"; size: "compact"; enabled: !root.busy && !root.paymentReadOnly && document.currentIndex >= 0 }
                 AzenzButton { id: removeAllocation; text: qsTr("Retirer"); iconName: "delete"; variant: "secondary"; size: "compact"; enabled: !root.busy && !root.paymentReadOnly && allocationGrid.selectionCount > 0 }
             }
-        }
-
-        DataGrid {
-            id: availableDocumentGrid
-            Layout.fillWidth: true
-            Layout.preferredHeight: 150
-            Layout.minimumHeight: 110
-            rows: root.availableDocumentRows
-            selectable: false
-            columns: [
-                {key: "documentCode", title: qsTr("DOCUMENTS DISPONIBLES"), type: "code", width: 185},
-                {key: "documentType", title: qsTr("TYPE"), width: 160},
-                {key: "date", title: qsTr("DATE"), type: "date", alignment: "center", width: 105},
-                {key: "total", title: qsTr("TOTAL TTC"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
-                {key: "paid", title: qsTr("DÉJÀ PAYÉ"), type: "currency", suffix: "MAD", alignment: "right", width: 125},
-                {key: "remaining", title: qsTr("RESTE DOC"), type: "currency", suffix: "MAD", alignment: "right", width: Math.max(125, availableDocumentGrid.width - 700)}
-            ]
-            compactEmptyState: true
-            emptyTitle: qsTr("Aucun document disponible")
-            footerSummary: qsTr("%1 document(s) disponible(s) • Double-cliquez pour ouvrir").arg(root.availableDocumentRows.length)
-            footerHint: ""
         }
 
         DataGrid {
