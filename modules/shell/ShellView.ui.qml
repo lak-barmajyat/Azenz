@@ -15,6 +15,7 @@ Rectangle {
     property string documentPageTitle: qsTr("Nouveau document")
     property string paymentPageTitle: qsTr("Nouveau règlement")
     property string purchaseDocumentPageTitle: qsTr("Nouveau document")
+    property string articlePageTitle: qsTr("Nouvel article")
     readonly property var pageTitles: ({"dashboard": qsTr("Tableau de bord"),
                                         "sales": qsTr("Ventes"),
                                         "sales/new": qsTr("Nouveau document"),
@@ -26,12 +27,15 @@ Rectangle {
                                         "clients": qsTr("Clients"),
                                         "suppliers": qsTr("Fournisseurs"),
                                         "articles": qsTr("Articles"),
+                                        "articles/new": qsTr("Nouvel article"),
                                         "families": qsTr("Familles")})
-    readonly property string pageTitle: currentPage === "sales/new" ? documentPageTitle
+    readonly property string pageTitle: currentPage === "articles/new" ? articlePageTitle
+                                        : currentPage === "sales/new" ? documentPageTitle
                                         : currentPage === "payments/edit" ? paymentPageTitle
                                         : currentPage === "purchases/new" ? purchaseDocumentPageTitle
                                         : pageTitles[currentPage] || currentPage
-    readonly property string pagePath: currentPage === "sales/new" ? qsTr("Documents  >  Ventes  >  %1").arg(pageTitle)
+    readonly property string pagePath: currentPage === "articles/new" ? qsTr("Catalogue  >  Articles  >  %1").arg(pageTitle)
+                                     : currentPage === "sales/new" ? qsTr("Documents  >  Ventes  >  %1").arg(pageTitle)
                                      : currentPage === "purchases/new" ? qsTr("Documents  >  Achats  >  %1").arg(pageTitle)
                                      : currentPage === "stock/new" ? qsTr("Documents  >  Stockage  >  %1").arg(pageTitle)
                                      : currentPage === "sales" || currentPage === "purchases" || currentPage === "stock"

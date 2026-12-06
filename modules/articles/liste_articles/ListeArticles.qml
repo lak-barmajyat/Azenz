@@ -1,0 +1,143 @@
+import QtQuick
+import "../../../qml/components"
+
+ListeArticlesView {
+    id: root
+    property var sourceRows: []
+    property var sourceFamilies: []
+    property string backendError: ""
+    property var appliedFilters: ({code: "", designation: "", familyCode: "", family: ""})
+    property var pendingDelete: []
+    signal actionRequested(string action, var records)
+
+    // qmllint disable unqualified
+    readonly property var backend: typeof listeArticlesModel !== "undefined" ? listeArticlesModel : null
+    // qmllint enable unqualified
+
+    readonly property var selectedRecords: records.filter(function(row) {
+        return grid.selectedIds.indexOf(row.id) >= 0;
+    })
+    readonly property var availableFamilies: backend ? backend.families : sourceFamilies
+    familyCodes: [{text: qsTr("Tous les codes"), value: ""}].concat(availableFamilies.map(function(family) {
+        return {text: String(family.code || ""), value: String(family.code || "")};
+    }))
+    families: [{text: qsTr("Toutes les familles"), value: ""}].concat(availableFamilies.map(function(family) {
+        return {text: String(family.name || ""), value: String(family.name || "")};
+    }))
+    records: (backend ? backend.records : sourceRows).filter(function(row) {
+        var filters = root.appliedFilters;
+        return String(row.code || "").toLowerCase().indexOf(filters.code) >= 0
+            && String(row.designation || "").toLowerCase().indexOf(filters.designation) >= 0
+            && (!filters.familyCode || String(row.familyCode || "") === filters.familyCode)
+            && (!filters.family || String(row.family || "") === filters.family);
+    })
+    columns: [
+        {key: "code", title: qsTr("CODE ARTICLE"), type: "code", width: 130},
+        {key: "designation", title: qsTr("DÉSIGNATION"), width: 350, fill: true, wrap: true},
+        {key: "stock", title: qsTr("STOCK RÉEL"), type: "int", alignment: "right", width: 115},
+        {key: "family", title: qsTr("FAMILLE"), width: 165},
+        {key: "purchaseTtc", title: qsTr("PA TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 135},
+        {key: "saleHt", title: qsTr("PV HT"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 130},
+        {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right", width: 80},
+        {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 140}
+    ]
+
+    Component.onCompleted: {
+        if (backend)
+            backend.refresh();
+    }
+
+    Connections {
+        target: root.backend
+        function onDataChanged() { root.backendError = ""; }
+        function onLoadFailed(code) {
+            root.backendError = qsTr("Impossible de charger les articles.");
+            backendErrorDialog.open();
+        }
+        function onDeleteFailed(code) {
+            root.backendError = code === "article_in_use"
+                    ? qsTr("Cet article est déjà utilisé et ne peut pas être supprimé.")
+                    : qsTr("Impossible de supprimer l'article.");
+            backendErrorDialog.open();
+        }
+    }
+
+    function applyFilters() {
+        appliedFilters = {
+            code: codeFilter.text.trim().toLowerCase(),
+            designation: designationFilter.text.trim().toLowerCase(),
+            familyCode: familyCodeFilter.currentValue || "",
+            family: familyFilter.currentValue || ""
+        };
+    }
+    function resetFilters() {
+        codeFilter.text = "";
+        designationFilter.text = "";
+        familyCodeFilter.currentIndex = 0;
+        familyFilter.currentIndex = 0;
+        applyFilters();
+    }
+    function requestAction(action) {
+        if (action !== "new" && selectedRecords.length === 0)
+            return;
+        if (action === "delete") {
+            pendingDelete = selectedRecords.slice();
+            confirmDelete.open();
+        } else {
+            actionRequested(action, action === "new" ? [] : selectedRecords);
+        }
+    }
+
+    Connections {
+        target: root.newButton
+        function onClicked() { root.requestAction("new"); }
+    }
+    Connections {
+        target: root.editButton
+        function onClicked() { root.requestAction("edit"); }
+    }
+    Connections {
+        target: root.deleteButton
+        function onClicked() { root.requestAction("delete"); }
+    }
+    Connections {
+        target: root.applyButton
+        function onClicked() { root.applyFilters(); }
+    }
+    Connections {
+        target: root.resetButton
+        function onClicked() { root.resetFilters(); }
+    }
+    Connections {
+        target: root.grid
+        function onRowActivated(record) { root.actionRequested("edit", [record]); }
+    }
+    Shortcut {
+        sequence: "Ctrl+N"
+        enabled: root.visible
+        onActivated: root.requestAction("new")
+    }
+    AzenzDialog {
+        id: confirmDelete
+        dialogType: "destructive"
+        title: qsTr("Confirmer la suppression")
+        message: qsTr("Supprimer %n article(s) sélectionné(s) ?", "", root.pendingDelete.length)
+        onAccepted: {
+            if (root.backend) {
+                root.backend.deleteArticles(root.pendingDelete.map(function(record) {
+                    return record.id;
+                }));
+            } else {
+                root.actionRequested("delete", root.pendingDelete);
+            }
+            root.pendingDelete = [];
+        }
+        onRejected: root.pendingDelete = []
+    }
+    AzenzDialog {
+        id: backendErrorDialog
+        dialogType: "error"
+        title: qsTr("Erreur")
+        message: root.backendError
+    }
+}

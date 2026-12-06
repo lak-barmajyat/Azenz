@@ -46,6 +46,7 @@ QtObject {
             "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
             "list_bulleted": '<path d="M9 5h12M9 12h12M9 19h12"/><circle cx="4.5" cy="5" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="19" r="1"/>',
             "inventory_2": '<rect x="4" y="7" width="16" height="14" rx="1"/><path d="M3 3h18v4H3zM10 12h4"/>',
+            "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/>',
             "add_circle": '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/>',
             "add_box": '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M12 7v10M7 12h10"/>',
             "payments": '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2M17 15h2"/><circle cx="12" cy="12" r="3"/>',

@@ -9,6 +9,11 @@ ShellView {
     property var stockRows: []
     property var stockDocumentLines: []
     property var stockArticles: []
+    property var articleRows: []
+    property var articleFamilies: []
+    property string articleAction: "new"
+    property var articleRecord: ({})
+    property bool pendingArticleOpen: false
     property string documentAction: "new"
     property int documentId: 0
     property string purchaseDocumentAction: "new"
@@ -53,6 +58,8 @@ ShellView {
     readonly property var paymentEditor: paymentEditorLoader.item
     readonly property var stock: stockLoader.item
     readonly property var stockDocument: stockDocumentLoader.item
+    readonly property var articleList: articlesLoader.item
+    readonly property var articleEditor: articleEditorLoader.item
 
     signal pageRequested(string page)
     signal salesActionRequested(string action, var records)
@@ -63,6 +70,11 @@ ShellView {
     signal stockActionRequested(string action, var records)
     signal stockDocumentRequested(string action, var document)
     signal stockArticleSearchRequested(string key, string query)
+    signal articleActionRequested(string action, var records)
+    signal articleSaveRequested(var article)
+    signal articleFamilyRequested
+
+    articlePageTitle: articleAction === "edit" ? qsTr("Modifier l'article") : qsTr("Nouvel article")
 
     Item {
         anchors.fill: root.contentFrame
@@ -156,6 +168,31 @@ ShellView {
                 root.consumeStockOpen();
             }
         }
+        Loader {
+            id: articlesLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.articles)
+            visible: root.currentPage === "articles"
+            source: "../articles/liste_articles/ListeArticles.qml"
+            onLoaded: {
+                item.sourceRows = root.articleRows;
+                item.sourceFamilies = root.articleFamilies;
+            }
+        }
+        Loader {
+            id: articleEditorLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["articles/new"])
+            visible: root.currentPage === "articles/new"
+            source: "../articles/nouvel_article/NouvelArticle.qml"
+            onLoaded: {
+                if (root.previewMode)
+                    item.familyOptions = root.articleFamilies.map(function(family) {
+                        return {text: family.name, value: family.id};
+                    });
+                root.consumeArticleOpen();
+            }
+        }
     }
 
     function moduleForPage(page) {
@@ -167,12 +204,15 @@ ShellView {
             return "payments";
         if (page === "stock" || page.indexOf("stock/") === 0)
             return "stock";
+        if (page === "articles" || page.indexOf("articles/") === 0)
+            return "articles";
         return "";
     }
 
     function ensurePage(page) {
         var supported = ["sales", "sales/new", "purchases", "purchases/new",
-                         "payments", "payments/edit", "stock", "stock/new"];
+                         "payments", "payments/edit", "stock", "stock/new",
+                         "articles", "articles/new"];
         if (supported.indexOf(page) < 0 || visitedPages[page])
             return;
         var next = Object.assign({}, visitedPages);
@@ -335,6 +375,22 @@ ShellView {
         showPage("stock/new");
     }
 
+    function openArticle(action, record) {
+        articleAction = action;
+        articleRecord = record || {};
+        pendingArticleOpen = true;
+        ensurePage("articles/new");
+        consumeArticleOpen();
+        showPage("articles/new");
+    }
+
+    function consumeArticleOpen() {
+        if (!pendingArticleOpen || !articleEditor)
+            return;
+        pendingArticleOpen = false;
+        articleEditor.openArticle(articleAction, articleRecord);
+    }
+
     function consumeStockOpen() {
         if (!pendingStockOpen || !stockDocument)
             return;
@@ -359,7 +415,8 @@ ShellView {
     function hasUnsavedChanges() {
         return editorIsDirty(document) || editorIsDirty(purchaseDocument)
                 || editorIsDirty(stockDocument)
-                || editorIsDirty(paymentEditor);
+                || editorIsDirty(paymentEditor)
+                || editorIsDirty(articleEditor);
     }
 
     function requestQuit() {
@@ -467,6 +524,30 @@ ShellView {
         function onDocumentRequested(action, document) { root.stockDocumentRequested(action, document); }
         function onArticleSearchRequested(key, query) { root.stockArticleSearchRequested(key, query); }
     }
+    Connections {
+        target: root.articleList
+        ignoreUnknownSignals: true
+        function onActionRequested(action, records) {
+            if (action === "new")
+                root.openArticle("new", null);
+            else if (action === "edit" && records.length === 1)
+                root.openArticle("edit", records[0]);
+            else
+                root.articleActionRequested(action, records);
+        }
+    }
+    Connections {
+        target: root.articleEditor
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("articles"); }
+        function onSaveRequested(article) { root.articleSaveRequested(article); }
+        function onFamilyRequested() { root.articleFamilyRequested(); }
+        function onSaved() {
+            if (root.articleList && root.articleList.backend)
+                root.articleList.backend.refresh();
+            root.showPage("articles");
+        }
+    }
 
     onPageDataChanged: if (root.sales)
         root.sales.sourceRows = pageData
@@ -480,6 +561,16 @@ ShellView {
         root.stockDocument.sourceRows = stockDocumentLines
     onStockArticlesChanged: if (root.stockDocument)
         root.stockDocument.articles = stockArticles
+    onArticleRowsChanged: if (root.articleList)
+        root.articleList.sourceRows = articleRows
+    onArticleFamiliesChanged: {
+        if (root.articleList)
+            root.articleList.sourceFamilies = articleFamilies;
+        if (root.previewMode && root.articleEditor)
+            root.articleEditor.familyOptions = articleFamilies.map(function(family) {
+                return {text: family.name, value: family.id};
+            });
+    }
     onCurrentPageChanged: {
         ensurePage(currentPage);
         rememberPage(currentPage);
