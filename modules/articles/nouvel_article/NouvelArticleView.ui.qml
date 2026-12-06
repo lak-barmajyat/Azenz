@@ -177,6 +177,75 @@ Rectangle {
                                 }
                             }
                         }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: priceContent.implicitHeight + 28
+                            color: Colors.surface
+                            radius: 6
+                            border.color: Colors.border
+                            ColumnLayout {
+                                id: priceContent
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 12
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        text: qsTr("TARIFICATION & TVA")
+                                        color: Colors.navy
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        Layout.fillWidth: true
+                                    }
+                                    Label { text: qsTr("TVA"); font.pixelSize: 12 }
+                                    AzenzComboBox {
+                                        id: vat
+                                        model: root.vatOptions
+                                        currentIndex: 4
+                                        Layout.preferredWidth: 100
+                                    }
+                                }
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Colors.border }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: purchaseFields.implicitHeight + 24
+                                    color: Colors.canvas
+                                    border.color: Colors.border
+                                    ColumnLayout {
+                                        id: purchaseFields
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 8
+                                        Label { text: qsTr("ACHAT"); color: Colors.textSecondary; font.bold: true; font.pixelSize: 11 }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
+                                            InputField { id: purchaseHt; label: qsTr("Prix d'achat HT"); inputType: "currency"; Layout.fillWidth: true }
+                                            InputField { id: purchaseTtc; label: qsTr("Prix d'achat TTC"); inputType: "currency"; Layout.fillWidth: true }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: saleFields.implicitHeight + 24
+                                    color: Colors.canvas
+                                    border.color: Colors.border
+                                    ColumnLayout {
+                                        id: saleFields
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 8
+                                        Label { text: qsTr("VENTE"); color: Colors.textSecondary; font.bold: true; font.pixelSize: 11 }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
+                                            InputField { id: saleHt; label: qsTr("Prix de vente HT"); inputType: "currency"; Layout.fillWidth: true }
+                                            InputField { id: saleTtc; label: qsTr("Prix de vente TTC"); inputType: "currency"; Layout.fillWidth: true }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -311,75 +380,6 @@ Rectangle {
                                                 size: "compact"
                                                 enabled: root.imageZoom < 5.0
                                             }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: priceContent.implicitHeight + 28
-                            color: Colors.surface
-                            radius: 6
-                            border.color: Colors.border
-                            ColumnLayout {
-                                id: priceContent
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 12
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label {
-                                        text: qsTr("TARIFICATION & TVA")
-                                        color: Colors.navy
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        Layout.fillWidth: true
-                                    }
-                                    Label { text: qsTr("TVA"); font.pixelSize: 12 }
-                                    AzenzComboBox {
-                                        id: vat
-                                        model: root.vatOptions
-                                        currentIndex: 4
-                                        Layout.preferredWidth: 100
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Colors.border }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: purchaseFields.implicitHeight + 24
-                                    color: Colors.canvas
-                                    border.color: Colors.border
-                                    ColumnLayout {
-                                        id: purchaseFields
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 8
-                                        Label { text: qsTr("ACHAT"); color: Colors.textSecondary; font.bold: true; font.pixelSize: 11 }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 12
-                                            InputField { id: purchaseHt; label: qsTr("Prix d'achat HT"); inputType: "currency"; Layout.fillWidth: true }
-                                            InputField { id: purchaseTtc; label: qsTr("Prix d'achat TTC"); inputType: "currency"; Layout.fillWidth: true }
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: saleFields.implicitHeight + 24
-                                    color: Colors.canvas
-                                    border.color: Colors.border
-                                    ColumnLayout {
-                                        id: saleFields
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 8
-                                        Label { text: qsTr("VENTE"); color: Colors.textSecondary; font.bold: true; font.pixelSize: 11 }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 12
-                                            InputField { id: saleHt; label: qsTr("Prix de vente HT"); inputType: "currency"; Layout.fillWidth: true }
-                                            InputField { id: saleTtc; label: qsTr("Prix de vente TTC"); inputType: "currency"; Layout.fillWidth: true }
                                         }
                                     }
                                 }
