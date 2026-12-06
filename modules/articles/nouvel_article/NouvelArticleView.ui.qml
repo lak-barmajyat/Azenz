@@ -27,6 +27,7 @@ Rectangle {
     property alias saleHtField: saleHt
     property alias saleTtcField: saleTtc
     property alias imageButton: imageEditButton
+    property alias emptyImageButton: emptyImageButton
     property alias imageViewport: imageViewport
     property alias imagePanArea: imagePanArea
     property alias imageZoomInButton: imageZoomIn
@@ -184,11 +185,12 @@ Rectangle {
                         spacing: 12
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 235
+                            Layout.preferredHeight: imageContent.implicitHeight + 28
                             color: Colors.surface
                             radius: 6
                             border.color: Colors.border
                             ColumnLayout {
+                                id: imageContent
                                 anchors.fill: parent
                                 anchors.margins: 14
                                 spacing: 12
@@ -202,7 +204,7 @@ Rectangle {
                                 Rectangle {
                                     id: imageViewport
                                     Layout.fillWidth: true
-                                    Layout.fillHeight: true
+                                    Layout.preferredHeight: width * 3 / 5
                                     color: Colors.canvas
                                     border.color: Colors.borderStrong
                                     radius: 6
@@ -239,6 +241,13 @@ Rectangle {
                                         }
                                     }
                                     MouseArea {
+                                        id: emptyImageButton
+                                        anchors.fill: parent
+                                        visible: root.imageSource === ""
+                                        cursorShape: Qt.PointingHandCursor
+                                        Accessible.name: qsTr("Sélectionner une image")
+                                    }
+                                    MouseArea {
                                         id: imagePanArea
                                         anchors.fill: parent
                                         visible: root.imageSource !== ""
@@ -257,13 +266,12 @@ Rectangle {
                                         radius: 4
                                         color: Colors.surface
                                         border.color: Colors.border
+                                        visible: root.imageSource !== ""
                                         IconButton {
                                             id: imageEditButton
                                             anchors.fill: parent
-                                            iconName: root.imageSource === "" ? "add" : "edit"
-                                            tooltip: root.imageSource === ""
-                                                     ? qsTr("Sélectionner une image")
-                                                     : qsTr("Modifier l'image")
+                                            iconName: "edit"
+                                            tooltip: qsTr("Modifier l'image")
                                             size: "compact"
                                         }
                                     }

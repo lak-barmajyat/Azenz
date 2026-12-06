@@ -195,6 +195,10 @@ NouvelArticleView {
         function onClicked() { imageDialog.open(); }
     }
     Connections {
+        target: root.emptyImageButton
+        function onClicked() { imageDialog.open(); }
+    }
+    Connections {
         target: root.imageZoomInButton
         function onClicked() { root.setImageZoom(root.imageZoom + 0.25); }
     }
