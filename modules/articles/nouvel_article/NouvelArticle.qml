@@ -208,15 +208,21 @@ NouvelArticleView {
         function onPositionChanged(mouse) { root.updateImagePan(mouse); }
     }
     WheelHandler {
+        id: imageWheelHandler
         parent: root.imageViewport
         target: null
         enabled: root.imageSource !== ""
         onWheel: function(event) {
+            if (!(event.modifiers & Qt.ControlModifier)) {
+                event.accepted = false;
+                return;
+            }
             root.setImageZoom(
                 root.imageZoom + (event.angleDelta.y > 0 ? 0.25 : -0.25),
-                event.position.x,
-                event.position.y
+                imageWheelHandler.point.position.x,
+                imageWheelHandler.point.position.y
             );
+            event.accepted = true;
         }
     }
     onImageSourceChanged: {
