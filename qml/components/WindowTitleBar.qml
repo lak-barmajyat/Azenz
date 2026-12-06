@@ -8,8 +8,10 @@ import "../theme"
 Rectangle {
     id: root
     property bool dark: false
+    property bool showMenuBar: false
     property string title: "AZENZ ERP Desktop"
     property string subtitle: ""
+    property alias menuBar: menuBar
     signal minimizeRequested
     signal maximizeRequested
     signal fullScreenRequested
@@ -28,33 +30,46 @@ Rectangle {
         TapHandler { onDoubleTapped: root.maximizeRequested() }
     }
     RowLayout {
-        anchors.fill: parent
+        id: leading
+        anchors.left: parent.left
         anchors.leftMargin: 12
-        spacing: 8
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        spacing: 4
         Logo {
             variant: root.dark ? "dark" : "symbol"
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
         }
-        Label {
-            text: root.title
-            color: root.dark ? "white" : Colors.textSecondary
-            font.pixelSize: 12
-            font.weight: root.dark ? Font.DemiBold : Font.Normal
+        ApplicationMenuBar {
+            id: menuBar
+            visible: root.showMenuBar
+            dark: root.dark
+            embedded: true
+            Layout.preferredWidth: implicitWidth
+            Layout.fillHeight: true
         }
-        Label {
-            text: root.subtitle
-            visible: text !== ""
-            color: "#94A3B8"
-            font.pixelSize: 11
-            Layout.fillWidth: true
-        }
-        Item {
-            Layout.fillWidth: true
-            visible: root.subtitle === ""
-        }
+    }
+    Label {
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth,
+                        Math.max(0, parent.width - 2 * Math.max(leading.width + 20,
+                                                               windowControls.width + 20)))
+        text: root.title + (root.subtitle ? " " + root.subtitle : "")
+        color: root.dark ? "white" : Colors.textSecondary
+        font.pixelSize: 12
+        font.weight: root.dark ? Font.DemiBold : Font.Normal
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+    }
+    RowLayout {
+        id: windowControls
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        spacing: 0
         Repeater {
-            model: ["minus", "maximize", "fullscreen", "close"]
+            model: ["minus", "maximize", "close"]
             Rectangle {
                 id: windowButton
                 required property string modelData
@@ -63,7 +78,10 @@ Rectangle {
                 color: mouse.containsMouse ? (modelData === "close" ? Colors.danger : root.dark ? "#294459" : Colors.subtle) : "transparent"
                 Icon {
                     anchors.centerIn: parent
-                    name: windowButton.modelData
+                    name: windowButton.modelData === "maximize"
+                          && root.Window.window
+                          && root.Window.window.visibility === Window.Maximized
+                          ? "restore" : windowButton.modelData
                     width: 14
                     height: 14
                     color: root.dark || (windowButton.modelData === "close" && mouse.containsMouse) ? "#CBD5E1" : Colors.textSecondary
@@ -77,26 +95,21 @@ Rectangle {
                             root.minimizeRequested();
                         else if (windowButton.modelData === "maximize")
                             root.maximizeRequested();
-                        else if (windowButton.modelData === "fullscreen")
-                            root.fullScreenRequested();
                         else
                             root.closeRequested();
                     }
                 }
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData === "minus" ? qsTr("Réduire")
-                                 : modelData === "maximize" ? qsTr("Agrandir / restaurer")
-                                 : modelData === "fullscreen"
-                                   ? (root.Window.window && root.Window.window.visibility === Window.FullScreen
-                                      ? qsTr("Quitter le plein écran") : qsTr("Plein écran"))
+                                 : modelData === "maximize"
+                                   ? (root.Window.window && root.Window.window.visibility === Window.Maximized
+                                      ? qsTr("Restaurer") : qsTr("Agrandir"))
                                  : qsTr("Fermer")
                 Accessible.onPressAction: {
                     if (modelData === "minus")
                         root.minimizeRequested();
                     else if (modelData === "maximize")
                         root.maximizeRequested();
-                    else if (modelData === "fullscreen")
-                        root.fullScreenRequested();
                     else
                         root.closeRequested();
                 }
