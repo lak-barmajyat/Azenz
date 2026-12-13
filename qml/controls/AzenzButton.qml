@@ -5,14 +5,14 @@ import "../theme"
 
 C.Button {
     id: root
-    property string variant: "primary" // primary, secondary, ghost, danger, toolbar, icon
+    property string variant: "primary" // primary, navy, secondary, ghost, danger, toolbar, icon
     property real cornerRadius: Theme.radiusSM
     property string density: Theme.densityFor(parent)
     property string size: density === "comfortable" ? "comfortable" : "standard"
     property string iconName: ""
     property bool loading: false
     property string tooltip: ""
-    readonly property bool solid: variant === "primary"
+    readonly property bool solid: variant === "primary" || variant === "navy"
     implicitHeight: size === "compact" ? 28 : size === "comfortable" ? 38 : 32
     implicitWidth: variant === "icon" ? implicitHeight : Math.max(64, implicitContentWidth + leftPadding + rightPadding)
     leftPadding: variant === "icon" ? 6 : size === "compact" ? 10 : 14
@@ -31,7 +31,7 @@ C.Button {
         clicked()
     background: Rectangle {
         radius: root.cornerRadius
-        color: !root.enabled ? Colors.disabled : root.solid ? (root.down ? Colors.accentPressed : root.hovered ? Colors.accentHover : Colors.accent) : root.down ? Colors.rowSelected : root.hovered ? (root.variant === "danger" ? Colors.tint("danger") : Colors.subtle) : root.variant === "ghost" || root.variant === "icon" || root.variant === "toolbar" ? "transparent" : Colors.surface
+        color: !root.enabled ? Colors.disabled : root.variant === "navy" ? (root.down ? Qt.darker(Colors.navy, 1.2) : root.hovered ? Colors.navHover : Colors.navy) : root.solid ? (root.down ? Colors.accentPressed : root.hovered ? Colors.accentHover : Colors.accent) : root.down ? Colors.rowSelected : root.hovered ? (root.variant === "danger" ? Colors.tint("danger") : Colors.subtle) : root.variant === "ghost" || root.variant === "icon" || root.variant === "toolbar" ? "transparent" : Colors.surface
         border.color: !root.enabled ? Colors.border : root.variant === "secondary" ? Colors.navy : root.variant === "danger" ? "#FECACA" : "transparent"
         Rectangle {
             anchors.fill: parent
