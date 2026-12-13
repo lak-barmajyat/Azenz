@@ -29,6 +29,10 @@ ApplicationWindow {
     property var stockRecords: []
     property var stockDocumentLines: []
     property var stockArticles: []
+    property var clientRecords: []
+    property var supplierRecords: []
+    property var familyRecords: []
+    property bool directoryWritesAvailable: false
     property alias sales: shell.sales
     property alias purchases: shell.purchases
     // qmllint disable unqualified
@@ -48,6 +52,8 @@ ApplicationWindow {
     signal stockDocumentRequested(string action, var document)
     signal stockArticleSearchRequested(string key, string query)
     signal navigationRequested(string page)
+    signal directoryActionRequested(string module, string action, var records)
+    signal directorySaveRequested(string module, var record)
     onClosing: function(close) {
         if (!closeApproved && shell.hasUnsavedChanges()) {
             close.accepted = false;
@@ -121,6 +127,9 @@ ApplicationWindow {
         stockRows: app.stockRecords
         stockDocumentLines: app.stockDocumentLines
         stockArticles: app.stockArticles
+        clientRows: app.clientRecords
+        supplierRows: app.supplierRecords
+        familyRows: app.familyRecords
         onPageRequested: function (page) {
             app.currentPage = page;
         }
@@ -138,6 +147,18 @@ ApplicationWindow {
         onStockActionRequested: function (action, records) { app.stockActionRequested(action, records); }
         onStockDocumentRequested: function (action, document) { app.stockDocumentRequested(action, document); }
         onStockArticleSearchRequested: function (key, query) { app.stockArticleSearchRequested(key, query); }
+        onDirectoryActionRequested: function(module, action, records) {
+            if (app.directoryWritesAvailable)
+                app.directoryActionRequested(module, action, records);
+            else
+                unavailableDialog.open();
+        }
+        onDirectorySaveRequested: function(module, record) {
+            if (app.directoryWritesAvailable)
+                app.directorySaveRequested(module, record);
+            else
+                unavailableDialog.open();
+        }
         onQuitRequested: {
             app.closeApproved = true;
             app.close();
@@ -145,6 +166,12 @@ ApplicationWindow {
         onMinimizeRequested: app.showMinimized()
         onMaximizeRequested: app.toggleMaximize()
         onFullScreenRequested: app.toggleFullScreen()
+    }
+    AzenzDialog {
+        id: unavailableDialog
+        dialogType: "information"
+        title: qsTr("Données indisponibles")
+        message: qsTr("Les fiches clients, fournisseurs et familles ne sont pas encore connectées aux données de l'application.")
     }
     WindowResizeHandles { anchors.fill: parent; targetWindow: app; animated: true }
 }

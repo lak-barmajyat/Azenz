@@ -11,6 +11,12 @@ ShellView {
     property var stockArticles: []
     property var articleRows: []
     property var articleFamilies: []
+    property var clientRows: []
+    property var supplierRows: []
+    property var familyRows: []
+    property string directoryModule: ""
+    property var directoryRecord: ({})
+    property bool pendingDirectoryOpen: false
     property string articleAction: "new"
     property var articleRecord: ({})
     property bool pendingArticleOpen: false
@@ -25,13 +31,17 @@ ShellView {
     property string paymentCategory: "clients"
     property string paymentEditorReturnPage: "payments"
     property string pendingModuleReset: ""
+    property string pendingDirectoryNavigation: ""
     property var pageHistory: []
     property var visitedPages: ({})
     property var lastModulePages: ({
         sales: "sales",
         purchases: "purchases",
         payments: "payments",
-        stock: "stock"
+        stock: "stock",
+        clients: "clients",
+        suppliers: "suppliers",
+        families: "families"
     })
     property bool pendingSalesOpen: false
     property bool pendingPurchaseOpen: false
@@ -60,6 +70,12 @@ ShellView {
     readonly property var stockDocument: stockDocumentLoader.item
     readonly property var articleList: articlesLoader.item
     readonly property var articleEditor: articleEditorLoader.item
+    readonly property var clientList: clientListLoader.item
+    readonly property var clientEditor: clientEditorLoader.item
+    readonly property var supplierList: supplierListLoader.item
+    readonly property var supplierEditor: supplierEditorLoader.item
+    readonly property var familyList: familyListLoader.item
+    readonly property var familyEditor: familyEditorLoader.item
 
     signal pageRequested(string page)
     signal salesActionRequested(string action, var records)
@@ -73,6 +89,8 @@ ShellView {
     signal articleActionRequested(string action, var records)
     signal articleSaveRequested(var article)
     signal articleFamilyRequested
+    signal directoryActionRequested(string module, string action, var records)
+    signal directorySaveRequested(string module, var record)
 
     articlePageTitle: articleAction === "edit" ? qsTr("Modifier l'article") : qsTr("Nouvel article")
 
@@ -193,6 +211,54 @@ ShellView {
                 root.consumeArticleOpen();
             }
         }
+        Loader {
+            id: clientListLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.clients)
+            visible: root.currentPage === "clients"
+            source: "../clients/liste_clients/ListeClients.qml"
+            onLoaded: item.sourceRows = root.clientRows
+        }
+        Loader {
+            id: clientEditorLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["clients/new"])
+            visible: root.currentPage === "clients/new"
+            source: "../clients/nouveau_client/NouveauClient.qml"
+            onLoaded: root.consumeDirectoryOpen("clients")
+        }
+        Loader {
+            id: supplierListLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.suppliers)
+            visible: root.currentPage === "suppliers"
+            source: "../fournisseurs/liste_fournisseurs/ListeFournisseurs.qml"
+            onLoaded: item.sourceRows = root.supplierRows
+        }
+        Loader {
+            id: supplierEditorLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["suppliers/new"])
+            visible: root.currentPage === "suppliers/new"
+            source: "../fournisseurs/nouveau_fournisseur/NouveauFournisseur.qml"
+            onLoaded: root.consumeDirectoryOpen("suppliers")
+        }
+        Loader {
+            id: familyListLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages.families)
+            visible: root.currentPage === "families"
+            source: "../familles/liste_familles/ListeFamilles.qml"
+            onLoaded: item.sourceRows = root.familyRows
+        }
+        Loader {
+            id: familyEditorLoader
+            anchors.fill: parent
+            active: Boolean(root.visitedPages["families/new"])
+            visible: root.currentPage === "families/new"
+            source: "../familles/nouvelle_famille/NouvelleFamille.qml"
+            onLoaded: root.consumeDirectoryOpen("families")
+        }
     }
 
     function moduleForPage(page) {
@@ -206,13 +272,20 @@ ShellView {
             return "stock";
         if (page === "articles" || page.indexOf("articles/") === 0)
             return "articles";
+        if (page === "clients" || page.indexOf("clients/") === 0)
+            return "clients";
+        if (page === "suppliers" || page.indexOf("suppliers/") === 0)
+            return "suppliers";
+        if (page === "families" || page.indexOf("families/") === 0)
+            return "families";
         return "";
     }
 
     function ensurePage(page) {
         var supported = ["sales", "sales/new", "purchases", "purchases/new",
                          "payments", "payments/edit", "stock", "stock/new",
-                         "articles", "articles/new"];
+                         "articles", "articles/new", "clients", "clients/new",
+                         "suppliers", "suppliers/new", "families", "families/new"];
         if (supported.indexOf(page) < 0 || visitedPages[page])
             return;
         var next = Object.assign({}, visitedPages);
@@ -268,21 +341,32 @@ ShellView {
             return editorIsDirty(paymentEditor);
         if (module === "stock")
             return editorIsDirty(stockDocument);
+        if (module === "clients" || module === "suppliers" || module === "families")
+            return editorIsDirty(directoryEditor(module));
         return false;
+    }
+
+    function directoryEditor(module) {
+        return module === "clients" ? clientEditor
+             : module === "suppliers" ? supplierEditor
+             : module === "families" ? familyEditor : null;
     }
 
     function resetModule(module) {
         var editor = module === "sales" ? document
                    : module === "purchases" ? purchaseDocument
                    : module === "payments" ? paymentEditor
-                   : module === "stock" ? stockDocument : null;
+                   : module === "stock" ? stockDocument : directoryEditor(module);
         if (editor && typeof editor.discardUnsavedChanges === "function")
             editor.discardUnsavedChanges();
 
         var list = module === "sales" ? sales
                  : module === "purchases" ? purchases
                  : module === "payments" ? payments
-                 : module === "stock" ? stock : null;
+                 : module === "stock" ? stock
+                 : module === "clients" ? clientList
+                 : module === "suppliers" ? supplierList
+                 : module === "families" ? familyList : null;
         if (list && typeof list.resetFilters === "function")
             list.resetFilters();
 
@@ -298,6 +382,12 @@ ShellView {
     function navigateModule(module) {
         if (moduleForPage(currentPage) === module)
             return;
+        if (["clients", "suppliers", "families"].indexOf(moduleForPage(currentPage)) >= 0
+                && moduleHasUnsavedChanges(moduleForPage(currentPage))) {
+            pendingDirectoryNavigation = lastModulePages[module] || module;
+            directoryLeaveWarning.open();
+            return;
+        }
         showPage(lastModulePages[module] || module);
     }
 
@@ -384,6 +474,33 @@ ShellView {
         showPage("articles/new");
     }
 
+    function openDirectory(module, action, record) {
+        directoryModule = module;
+        directoryAction = action;
+        directoryRecord = record || {};
+        pendingDirectoryOpen = true;
+        ensurePage(module + "/new");
+        consumeDirectoryOpen(module);
+        showPage(module + "/new");
+    }
+
+    function consumeDirectoryOpen(module) {
+        var editor = directoryEditor(module);
+        if (!pendingDirectoryOpen || directoryModule !== module || !editor)
+            return;
+        pendingDirectoryOpen = false;
+        editor.openRecord(directoryAction, directoryRecord);
+    }
+
+    function handleDirectoryAction(module, action, records) {
+        if (action === "new")
+            openDirectory(module, "new", null);
+        else if (action === "edit" && records.length === 1)
+            openDirectory(module, "edit", records[0]);
+        else
+            directoryActionRequested(module, action, records);
+    }
+
     function consumeArticleOpen() {
         if (!pendingArticleOpen || !articleEditor)
             return;
@@ -416,7 +533,10 @@ ShellView {
         return editorIsDirty(document) || editorIsDirty(purchaseDocument)
                 || editorIsDirty(stockDocument)
                 || editorIsDirty(paymentEditor)
-                || editorIsDirty(articleEditor);
+                || editorIsDirty(articleEditor)
+                || editorIsDirty(clientEditor)
+                || editorIsDirty(supplierEditor)
+                || editorIsDirty(familyEditor);
     }
 
     function requestQuit() {
@@ -548,6 +668,42 @@ ShellView {
             root.showPage("articles");
         }
     }
+    Connections {
+        target: root.clientList
+        ignoreUnknownSignals: true
+        function onActionRequested(action, records) { root.handleDirectoryAction("clients", action, records); }
+    }
+    Connections {
+        target: root.supplierList
+        ignoreUnknownSignals: true
+        function onActionRequested(action, records) { root.handleDirectoryAction("suppliers", action, records); }
+    }
+    Connections {
+        target: root.familyList
+        ignoreUnknownSignals: true
+        function onActionRequested(action, records) { root.handleDirectoryAction("families", action, records); }
+    }
+    Connections {
+        target: root.clientEditor
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("clients"); }
+        function onSaveRequested(record) { root.directorySaveRequested("clients", record); }
+        function onSaved() { root.showPage("clients"); }
+    }
+    Connections {
+        target: root.supplierEditor
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("suppliers"); }
+        function onSaveRequested(record) { root.directorySaveRequested("suppliers", record); }
+        function onSaved() { root.showPage("suppliers"); }
+    }
+    Connections {
+        target: root.familyEditor
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.showPage("families"); }
+        function onSaveRequested(record) { root.directorySaveRequested("families", record); }
+        function onSaved() { root.showPage("families"); }
+    }
 
     onPageDataChanged: if (root.sales)
         root.sales.sourceRows = pageData
@@ -563,6 +719,12 @@ ShellView {
         root.stockDocument.articles = stockArticles
     onArticleRowsChanged: if (root.articleList)
         root.articleList.sourceRows = articleRows
+    onClientRowsChanged: if (root.clientList)
+        root.clientList.sourceRows = clientRows
+    onSupplierRowsChanged: if (root.supplierList)
+        root.supplierList.sourceRows = supplierRows
+    onFamilyRowsChanged: if (root.familyList)
+        root.familyList.sourceRows = familyRows
     onArticleFamiliesChanged: {
         if (root.articleList)
             root.articleList.sourceFamilies = articleFamilies;
@@ -601,6 +763,21 @@ ShellView {
         function onReinitializeRequested(page) { root.reinitializeModule(page); }
     }
 
+    AzenzDialog {
+        id: directoryLeaveWarning
+        dialogType: "warning"
+        title: qsTr("Modifications non enregistrées")
+        message: qsTr("Quitter sans enregistrer les modifications ?")
+        onAccepted: {
+            var editor = root.directoryEditor(root.moduleForPage(root.currentPage));
+            if (editor)
+                editor.discardUnsavedChanges();
+            var page = root.pendingDirectoryNavigation;
+            root.pendingDirectoryNavigation = "";
+            root.showPage(page);
+        }
+        onRejected: root.pendingDirectoryNavigation = ""
+    }
     AzenzDialog {
         id: resetModuleWarning
         dialogType: "warning"
