@@ -17,7 +17,7 @@ Read this file before changing any file or performing a Git operation.
 ## Development Branches
 - Use a dedicated branch for each feature, fix, or task.
 - Continue on an existing branch if it belongs to the same task.
-- Use clear names, such as `feature/login`, `fix/invoice-total`, or `refactor/database-session`.
+- Use a change-type prefix and a descriptive kebab-case name, such as `feat/login`, `fix/invoice-total`, or `refactor/database-session`.
 - Keep branches focused; avoid unrelated changes.
 
 ## Commits and Pull Requests
