@@ -85,10 +85,10 @@ Rectangle {
                 Item { Layout.fillWidth: true }
                 AzenzButton {
                     id: refresh
+                    text: qsTr("Actualiser")
                     iconName: "refresh"
-                    variant: "icon"
+                    variant: "secondary"
                     size: "compact"
-                    tooltip: qsTr("Actualiser")
                     enabled: !root.busy
                 }
             }

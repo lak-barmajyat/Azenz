@@ -21,6 +21,7 @@ Rectangle {
     property alias newButton: create
     property alias editButton: edit
     property alias deleteButton: remove
+    property alias refreshButton: refresh
 
     ColumnLayout {
         anchors.fill: parent
@@ -32,8 +33,8 @@ Rectangle {
             color: Colors.surface
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
                 spacing: 6
                 AzenzButton {
                     id: create
@@ -58,6 +59,13 @@ Rectangle {
                     enabled: grid.selectionCount > 0
                 }
                 Item { Layout.fillWidth: true }
+                AzenzButton {
+                    id: refresh
+                    text: qsTr("Actualiser")
+                    iconName: "refresh"
+                    variant: "secondary"
+                    size: "compact"
+                }
             }
         }
 
@@ -118,12 +126,12 @@ Rectangle {
             objectName: "articlesGrid"
             rows: root.records
             columns: root.columns
-            density: "comfortable"
+            density: "compact"
             headerBackground: Colors.navy
             headerForeground: Colors.surface
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: 16
+            Layout.margins: 12
         }
     }
 }

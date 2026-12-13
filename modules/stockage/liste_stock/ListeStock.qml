@@ -17,11 +17,11 @@ ListeStockView {
     busy: backend ? backend.busy : false
     documentTypes: typeOptions(sourceRows)
     columns: [
-        { key: "code", title: qsTr("CODE DOC"), type: "code", width: 170 },
-        { key: "type", title: qsTr("TYPE DE DOC"), type: "status", variantKey: "typeVariant", width: 180 },
-        { key: "date", title: qsTr("DATE"), type: "date", width: 130 },
-        { key: "status", title: qsTr("STATUT"), type: "status", variantKey: "statusVariant", width: 135 },
-        { key: "comment", title: qsTr("COMMENTAIRE"), width: Math.max(280, grid.width - 660) }
+        { key: "code", title: qsTr("CODE DOC"), type: "code" },
+        { key: "type", title: qsTr("TYPE DE DOC"), type: "status", variantKey: "typeVariant" },
+        { key: "date", title: qsTr("DATE"), type: "date" },
+        { key: "status", title: qsTr("STATUT"), type: "status", variantKey: "statusVariant" },
+        { key: "comment", title: qsTr("COMMENTAIRE"), width: 280, fill: true, wrap: true }
     ]
 
     function selectedRows() {

@@ -81,58 +81,53 @@ ListeAchatsView {
         {
             key: "supplierCode",
             title: qsTr("CODE FOURNISSEUR"),
-            type: "code",
-            width: 110
+            type: "code"
         },
         {
             key: "supplier",
             title: qsTr("FOURNISSEUR"),
-            width: Math.max(260, grid.width - 838)
+            width: 300,
+            fill: true,
+            wrap: true
         },
         {
             key: "documentCode",
             title: qsTr("CODE DOC"),
-            type: "code",
-            width: 108
+            type: "code"
         },
         {
             key: "documentType",
             title: qsTr("TYPE"),
             type: "status",
             alignment: "center",
-            width: 100,
             sortable: false
         },
         {
             key: "date",
             title: qsTr("DATE"),
             type: "date",
-            alignment: "center",
-            width: 104
+            alignment: "center"
         },
         {
             key: "ht",
             title: qsTr("TOTAL HT"),
             type: "currency",
             suffix: qsTr("MAD"),
-            alignment: "right",
-            width: 128
+            alignment: "right"
         },
         {
             key: "vat",
             title: qsTr("TVA"),
             type: "currency",
             suffix: qsTr("MAD"),
-            alignment: "right",
-            width: 120
+            alignment: "right"
         },
         {
             key: "ttc",
             title: qsTr("TOTAL TTC"),
             type: "currency",
             suffix: qsTr("MAD"),
-            alignment: "right",
-            width: 132
+            alignment: "right"
         }
     ]
     function applyFilters() {

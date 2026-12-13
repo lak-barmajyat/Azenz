@@ -32,14 +32,14 @@ ListeArticlesView {
             && (!filters.family || String(row.family || "") === filters.family);
     })
     columns: [
-        {key: "code", title: qsTr("CODE ARTICLE"), type: "code", width: 130},
+        {key: "code", title: qsTr("CODE ARTICLE"), type: "code"},
         {key: "designation", title: qsTr("DÉSIGNATION"), width: 350, fill: true, wrap: true},
-        {key: "stock", title: qsTr("STOCK RÉEL"), type: "int", alignment: "right", width: 115},
-        {key: "family", title: qsTr("FAMILLE"), width: 165},
-        {key: "purchaseTtc", title: qsTr("PA TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 135},
-        {key: "saleHt", title: qsTr("PV HT"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 130},
-        {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right", width: 80},
-        {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 140}
+        {key: "stock", title: qsTr("STOCK RÉEL"), type: "int", alignment: "right"},
+        {key: "family", title: qsTr("FAMILLE")},
+        {key: "purchaseTtc", title: qsTr("PA TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right"},
+        {key: "saleHt", title: qsTr("PV HT"), type: "currency", suffix: qsTr("MAD"), alignment: "right"},
+        {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right"},
+        {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right"}
     ]
 
     Component.onCompleted: {
@@ -99,6 +99,15 @@ ListeArticlesView {
     Connections {
         target: root.deleteButton
         function onClicked() { root.requestAction("delete"); }
+    }
+    Connections {
+        target: root.refreshButton
+        function onClicked() {
+            if (root.backend)
+                root.backend.refresh();
+            else
+                root.actionRequested("refresh", []);
+        }
     }
     Connections {
         target: root.applyButton
