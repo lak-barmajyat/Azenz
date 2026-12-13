@@ -159,6 +159,27 @@ ApplicationWindow {
             else
                 unavailableDialog.open();
         }
+        onLogoutRequested: {
+            // qmllint disable unqualified
+            if (typeof loginModel !== "undefined")
+                loginModel.logout();
+            // qmllint enable unqualified
+            app.signedIn = false;
+            app.currentPage = "dashboard";
+            shell.resetAfterLogout();
+            app.salesRecords = [];
+            app.purchaseRecords = [];
+            app.paymentRecords = [];
+            app.stockRecords = [];
+            app.stockDocumentLines = [];
+            app.stockArticles = [];
+            app.clientRecords = [];
+            app.supplierRecords = [];
+            app.familyRecords = [];
+            login.username = "";
+            login.password = "";
+            login.usernameField.forceActiveFocus();
+        }
         onQuitRequested: {
             app.closeApproved = true;
             app.close();

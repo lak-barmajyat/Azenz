@@ -63,6 +63,7 @@ Rectangle {
     property alias sidebar: sidebar
     property alias contentFrame: contentFrame
     signal navigationRequested(string page)
+    signal logoutRequested
     signal quitRequested
     signal minimizeRequested
     signal maximizeRequested

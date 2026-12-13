@@ -53,6 +53,10 @@ Item {
         familyRows: root.familyRows
         connected: false
         onQuitRequested: root.closeRequested()
+        onLogoutRequested: {
+            shell.resetAfterLogout();
+            root.screen = "login";
+        }
         onMinimizeRequested: root.minimizeRequested()
         onMaximizeRequested: root.maximizeRequested()
         onFullScreenRequested: root.fullScreenRequested()

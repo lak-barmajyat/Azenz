@@ -64,6 +64,10 @@ class LoginModel(QObject):
         self._worker.start()
 
     @Slot()
+    def logout(self) -> None:
+        self._user_session.clear()
+
+    @Slot()
     def _complete(self) -> None:
         worker = self._worker
         if worker is None:

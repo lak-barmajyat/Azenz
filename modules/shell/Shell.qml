@@ -546,6 +546,25 @@ ShellView {
             quitRequested();
     }
 
+    function requestLogout() {
+        if (hasUnsavedChanges())
+            logoutWarning.open();
+        else
+            logoutRequested();
+    }
+
+    function resetAfterLogout() {
+        currentPage = "dashboard";
+        visitedPages = ({});
+        pageHistory = [];
+        pendingDirectoryOpen = false;
+        pendingArticleOpen = false;
+        pendingSalesOpen = false;
+        pendingPurchaseOpen = false;
+        pendingPaymentOpen = false;
+        pendingStockOpen = false;
+    }
+
     Connections {
         target: root.sales
         ignoreUnknownSignals: true
@@ -761,6 +780,7 @@ ShellView {
         target: root.sidebar
         function onNavigate(page) { root.navigationRequested(page); }
         function onReinitializeRequested(page) { root.reinitializeModule(page); }
+        function onLogoutRequested() { root.requestLogout(); }
     }
 
     AzenzDialog {
@@ -791,6 +811,16 @@ ShellView {
             root.resetModule(module);
         }
         onRejected: root.pendingModuleReset = ""
+    }
+
+    AzenzDialog {
+        id: logoutWarning
+        dialogType: "warning"
+        title: qsTr("Modifications non enregistrées")
+        message: qsTr("Des documents ouverts contiennent des modifications non enregistrées.")
+        supportingMessage: qsTr("Voulez-vous vous déconnecter et perdre ces modifications ?")
+        confirmText: qsTr("Se déconnecter")
+        onAccepted: root.logoutRequested()
     }
 
     AzenzDialog {
