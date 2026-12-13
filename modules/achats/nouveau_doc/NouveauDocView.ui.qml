@@ -107,7 +107,6 @@ Rectangle {
     property alias paymentsTab: paymentPanel
     property alias backButton: back
     property alias saveButton: save
-    property alias validateButton: validate
 
     color: Colors.canvas
     LayoutMirroring.enabled: Theme.rightToLeft
@@ -133,7 +132,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 8
-                    columns: width < 1170 ? 3 : 6
+                    columns: width < 1170 ? 3 : 5
                     columnSpacing: 9
                     rowSpacing: 8
                     ColumnLayout {
@@ -152,7 +151,7 @@ Rectangle {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: documentFields.columns === 6 ? 340 : 170
+                        Layout.preferredWidth: documentFields.columns === 5 ? 340 : 170
                         Label {
                             text: qsTr("Fournisseur")
                             font.pixelSize: 10
@@ -211,16 +210,6 @@ Rectangle {
                             objectName: "nouveauDocAchatDate"
                             Layout.fillWidth: true
                         }
-                    }
-                    AzenzButton {
-                        id: validate
-                        objectName: "nouveauDocAchatValidate"
-                        text: qsTr("Valider")
-                        iconName: "check"
-                        size: "compact"
-                        enabled: !root.busy && !root.codeBusy
-                        Layout.preferredWidth: 100
-                        Layout.alignment: Qt.AlignRight | Qt.AlignBottom
                     }
                 }
             }

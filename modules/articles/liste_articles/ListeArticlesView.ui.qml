@@ -9,12 +9,10 @@ Rectangle {
     color: Colors.canvas
     property var records: []
     property var columns: []
-    property var familyCodes: []
     property var families: []
     property alias grid: grid
     property alias codeFilter: codeFilter
     property alias designationFilter: designationFilter
-    property alias familyCodeFilter: familyCodeFilter
     property alias familyFilter: familyFilter
     property alias applyButton: actions.applyButton
     property alias resetButton: actions.resetButton
@@ -94,13 +92,6 @@ Rectangle {
                     placeholderText: qsTr("Désignation")
                 }
                 AzenzComboBox {
-                    id: familyCodeFilter
-                    width: 160
-                    height: 30
-                    model: root.familyCodes
-                    currentIndex: 0
-                }
-                AzenzComboBox {
                     id: familyFilter
                     width: 190
                     height: 30
@@ -108,8 +99,8 @@ Rectangle {
                     currentIndex: 0
                 }
                 Item {
-                    width: filters.width >= 735 + actions.implicitWidth + 4 * filters.spacing
-                           ? filters.width - 735 - 4 * filters.spacing : filters.width
+                    width: filters.width >= 575 + actions.implicitWidth + 3 * filters.spacing
+                           ? filters.width - 575 - 3 * filters.spacing : filters.width
                     height: 30
                     FilterActions {
                         id: actions

@@ -6,7 +6,7 @@ ListeArticlesView {
     property var sourceRows: []
     property var sourceFamilies: []
     property string backendError: ""
-    property var appliedFilters: ({code: "", designation: "", familyCode: "", family: ""})
+    property var appliedFilters: ({code: "", designation: "", family: ""})
     property var pendingDelete: []
     signal actionRequested(string action, var records)
 
@@ -18,9 +18,6 @@ ListeArticlesView {
         return grid.selectedIds.indexOf(row.id) >= 0;
     })
     readonly property var availableFamilies: backend ? backend.families : sourceFamilies
-    familyCodes: [{text: qsTr("Tous les codes"), value: ""}].concat(availableFamilies.map(function(family) {
-        return {text: String(family.code || ""), value: String(family.code || "")};
-    }))
     families: [{text: qsTr("Toutes les familles"), value: ""}].concat(availableFamilies.map(function(family) {
         return {text: String(family.name || ""), value: String(family.name || "")};
     }))
@@ -28,7 +25,6 @@ ListeArticlesView {
         var filters = root.appliedFilters;
         return String(row.code || "").toLowerCase().indexOf(filters.code) >= 0
             && String(row.designation || "").toLowerCase().indexOf(filters.designation) >= 0
-            && (!filters.familyCode || String(row.familyCode || "") === filters.familyCode)
             && (!filters.family || String(row.family || "") === filters.family);
     })
     columns: [
@@ -66,14 +62,12 @@ ListeArticlesView {
         appliedFilters = {
             code: codeFilter.text.trim().toLowerCase(),
             designation: designationFilter.text.trim().toLowerCase(),
-            familyCode: familyCodeFilter.currentValue || "",
             family: familyFilter.currentValue || ""
         };
     }
     function resetFilters() {
         codeFilter.text = "";
         designationFilter.text = "";
-        familyCodeFilter.currentIndex = 0;
         familyFilter.currentIndex = 0;
         applyFilters();
     }
