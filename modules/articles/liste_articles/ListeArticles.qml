@@ -71,15 +71,23 @@ ListeArticlesView {
         familyFilter.currentIndex = 0;
         applyFilters();
     }
-    function requestAction(action) {
-        if (action !== "new" && selectedRecords.length === 0)
+    function requestAction(action, records) {
+        var targets = records === undefined ? selectedRecords : records;
+        if (action !== "new" && targets.length === 0)
             return;
         if (action === "delete") {
-            pendingDelete = selectedRecords.slice();
+            pendingDelete = targets.slice();
             confirmDelete.open();
         } else {
-            actionRequested(action, action === "new" ? [] : selectedRecords);
+            actionRequested(action, action === "new" ? [] : targets);
         }
+    }
+
+    function refreshList() {
+        if (backend)
+            backend.refresh();
+        else
+            actionRequested("refresh", []);
     }
 
     Connections {
@@ -96,12 +104,7 @@ ListeArticlesView {
     }
     Connections {
         target: root.refreshButton
-        function onClicked() {
-            if (root.backend)
-                root.backend.refresh();
-            else
-                root.actionRequested("refresh", []);
-        }
+        function onClicked() { root.refreshList(); }
     }
     Connections {
         target: root.applyButton
@@ -113,12 +116,48 @@ ListeArticlesView {
     }
     Connections {
         target: root.grid
+        function onContextMenuRequested(record, x, y) {
+            rowMenu.targetRecord = record;
+            rowMenu.popup(root.grid, x, y);
+        }
         function onRowActivated(record) { root.actionRequested("edit", [record]); }
     }
     Shortcut {
         sequence: "Ctrl+N"
         enabled: root.visible
         onActivated: root.requestAction("new")
+    }
+    ContextMenu {
+        id: rowMenu
+        ContextMenuItem {
+            text: qsTr("Ouvrir")
+            iconName: "open"
+            onTriggered: root.requestAction("edit", [rowMenu.targetRecord])
+        }
+        ContextMenuItem {
+            text: qsTr("Modifier")
+            iconName: "edit"
+            onTriggered: root.requestAction("edit", [rowMenu.targetRecord])
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Nouveau")
+            iconName: "add"
+            shortcutText: qsTr("Ctrl+N")
+            onTriggered: root.requestAction("new", [])
+        }
+        ContextMenuItem {
+            text: qsTr("Supprimer")
+            iconName: "delete"
+            destructive: true
+            onTriggered: root.requestAction("delete", [rowMenu.targetRecord])
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Actualiser")
+            iconName: "refresh"
+            onTriggered: root.refreshList()
+        }
     }
     AzenzDialog {
         id: confirmDelete

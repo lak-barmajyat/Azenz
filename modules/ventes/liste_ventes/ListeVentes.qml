@@ -337,10 +337,23 @@ ListeVentesView {
         }
         MenuSeparator {}
         ContextMenuItem {
+            text: qsTr("Nouveau")
+            iconName: "add"
+            shortcutText: qsTr("Ctrl+N")
+            onTriggered: root.requestAction("new", [])
+        }
+        ContextMenuItem {
             text: qsTr("Supprimer")
             iconName: "delete"
             destructive: true
             onTriggered: root.requestAction("delete", [context.targetRecord])
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Actualiser")
+            iconName: "refresh"
+            shortcutText: qsTr("F5")
+            onTriggered: root.requestAction("refresh")
         }
     }
     AzenzDialog {

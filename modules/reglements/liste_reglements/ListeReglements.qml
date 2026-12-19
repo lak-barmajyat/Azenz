@@ -142,11 +142,34 @@ ListeReglementsView {
     }
     ContextMenu {
         id: rowMenu
+        ContextMenuItem { text: qsTr("Ouvrir"); iconName: "open"; onTriggered: root.requestAction("edit", [rowMenu.targetRecord]) }
         ContextMenuItem { text: qsTr("Modifier"); iconName: "edit"; onTriggered: root.requestAction("edit", [rowMenu.targetRecord]) }
         ContextMenuItem { text: qsTr("Dupliquer"); iconName: "copy"; onTriggered: root.requestAction("duplicate", [rowMenu.targetRecord]) }
         ContextMenuItem { text: qsTr("Imprimer"); iconName: "print"; onTriggered: root.requestAction("print", [rowMenu.targetRecord]) }
         MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("REG Client")
+            iconName: "add"
+            onTriggered: {
+                root.activeTab = 0;
+                root.requestAction("new", []);
+            }
+        }
+        ContextMenuItem {
+            text: qsTr("REG Fournisseur")
+            iconName: "add"
+            onTriggered: {
+                root.activeTab = 1;
+                root.requestAction("new", []);
+            }
+        }
         ContextMenuItem { text: qsTr("Annuler"); iconName: "delete"; destructive: true; onTriggered: root.requestAction("delete", [rowMenu.targetRecord]) }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Actualiser")
+            iconName: "refresh"
+            onTriggered: if (root.backend) root.backend.refresh()
+        }
     }
     AzenzDialog {
         id: confirmCancellation

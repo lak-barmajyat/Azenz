@@ -83,16 +83,23 @@ Item {
     ContextMenu {
         id: rowMenu
         ContextMenuItem {
-            text: qsTr("Nouveau")
-            iconName: "add"
-            shortcutText: qsTr("Ctrl+N")
-            onTriggered: root.requestAction("new", [])
+            text: qsTr("Ouvrir")
+            iconName: "open"
+            enabled: Boolean(rowMenu.targetRecord && rowMenu.targetRecord.enabled !== false)
+            onTriggered: root.requestAction("edit", [rowMenu.targetRecord])
         }
         ContextMenuItem {
             text: qsTr("Modifier")
             iconName: "edit"
             enabled: Boolean(rowMenu.targetRecord && rowMenu.targetRecord.enabled !== false)
             onTriggered: root.requestAction("edit", [rowMenu.targetRecord])
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Nouveau")
+            iconName: "add"
+            shortcutText: qsTr("Ctrl+N")
+            onTriggered: root.requestAction("new", [])
         }
         ContextMenuItem {
             text: qsTr("Supprimer")

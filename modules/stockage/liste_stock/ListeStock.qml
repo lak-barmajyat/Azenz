@@ -182,10 +182,21 @@ ListeStockView {
         }
         MenuSeparator {}
         ContextMenuItem {
+            text: qsTr("Nouveau")
+            iconName: "add"
+            onTriggered: root.requestAction("new", [])
+        }
+        ContextMenuItem {
             text: qsTr("Supprimer")
             iconName: "delete"
             destructive: true
             onTriggered: root.requestAction("delete", [context.targetRecord])
+        }
+        MenuSeparator {}
+        ContextMenuItem {
+            text: qsTr("Actualiser")
+            iconName: "refresh"
+            onTriggered: root.requestAction("refresh")
         }
     }
     AzenzDialog {
