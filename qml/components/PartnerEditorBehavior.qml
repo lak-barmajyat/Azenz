@@ -14,6 +14,7 @@ Item {
     function collect() {
         return {
             code: view.codeField.text.trim(),
+            automaticCode: mode === "new",
             name: view.companyField.text.trim(),
             commercialName: view.tradeNameField.text.trim(),
             phone: view.phoneField.text.trim(),
@@ -69,6 +70,12 @@ Item {
     function markSaved() {
         originalValues = collect();
         saved();
+    }
+    function applyGeneratedCode(code) {
+        view.codeField.text = code;
+        var baseline = Object.assign({}, originalValues);
+        baseline.code = code;
+        originalValues = baseline;
     }
     function discardUnsavedChanges() {
         originalValues = collect();

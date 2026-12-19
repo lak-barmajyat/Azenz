@@ -519,7 +519,9 @@ ShellView {
         var list = page === "sales" ? sales
                  : page === "purchases" ? purchases
                  : page === "payments" ? payments
-                 : page === "stock" ? stock : null;
+                 : page === "stock" ? stock
+                 : page === "clients" ? clientList
+                 : page === "suppliers" ? supplierList : null;
         if (list && list.backend && !root.previewMode)
             list.backend.refresh();
     }
@@ -707,14 +709,22 @@ ShellView {
         ignoreUnknownSignals: true
         function onBackRequested() { root.showPage("clients"); }
         function onSaveRequested(record) { root.directorySaveRequested("clients", record); }
-        function onSaved() { root.showPage("clients"); }
+        function onSaved() {
+            if (root.clientList && root.clientList.backend)
+                root.clientList.backend.refresh();
+            root.showPage("clients");
+        }
     }
     Connections {
         target: root.supplierEditor
         ignoreUnknownSignals: true
         function onBackRequested() { root.showPage("suppliers"); }
         function onSaveRequested(record) { root.directorySaveRequested("suppliers", record); }
-        function onSaved() { root.showPage("suppliers"); }
+        function onSaved() {
+            if (root.supplierList && root.supplierList.backend)
+                root.supplierList.backend.refresh();
+            root.showPage("suppliers");
+        }
     }
     Connections {
         target: root.familyEditor

@@ -1,0 +1,375 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, QThread, Signal, Slot
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from database.models.d_documents import DDocuments
+from database.models.d_reglements import DReglements
+from database.models.d_tiers import DTiers, DTiersTypeTiers
+from database.session import with_session
+from services.code_generation import next_code
+from services.logger import get_logger
+from services.user_session import UserSession
+
+
+class _Worker(QThread):
+    def __init__(self, operation: Callable[[], Any], parent: QObject) -> None:
+        super().__init__(parent)
+        self._operation = operation
+        self.result: Any = None
+
+    def run(self) -> None:
+        self.result = self._operation()
+
+
+class PartnerListModel(QObject):
+    dataChanged = Signal()
+    busyChanged = Signal()
+    loadFailed = Signal(str)
+    deleteCompleted = Signal(int)
+    deleteFailed = Signal(str)
+
+    def __init__(
+        self,
+        tier_type: DTiersTypeTiers,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._logger = get_logger(__name__)
+        self._tier_type = tier_type
+        self._records: list[dict[str, Any]] = []
+        self._worker: _Worker | None = None
+        self._operation = ""
+        self._closing = False
+
+    @Property(list, notify=dataChanged)
+    def records(self) -> list[dict[str, Any]]:
+        return self._records
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        return self._worker is not None
+
+    @Slot()
+    def refresh(self) -> None:
+        if self.busy or self._closing:
+            return
+        self._start("load", self._load)
+
+    @Slot("QVariantList")
+    def deletePartners(self, partner_ids: list[int]) -> None:
+        ids = sorted({int(value) for value in partner_ids if int(value) > 0})
+        if not ids or self.busy or self._closing:
+            return
+        self._start("delete", lambda: self._delete(ids))
+
+    def _start(self, operation: str, callback: Callable[[], Any]) -> None:
+        self._operation = operation
+        self._worker = _Worker(callback, self)
+        self._worker.finished.connect(self._complete)
+        self.busyChanged.emit()
+        self._worker.start()
+
+    @Slot()
+    def _complete(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        operation = self._operation
+        result = worker.result
+        self._worker = None
+        self._operation = ""
+        self.busyChanged.emit()
+        worker.deleteLater()
+        if self._closing:
+            return
+        if operation == "load":
+            if isinstance(result, list):
+                self._records = result
+                self.dataChanged.emit()
+            else:
+                self.loadFailed.emit("service_unavailable")
+            return
+        if isinstance(result, int):
+            self.deleteCompleted.emit(result)
+            self.refresh()
+        else:
+            self.deleteFailed.emit(str(result or "service_unavailable"))
+
+    @Slot()
+    def shutdown(self) -> None:
+        self._closing = True
+        if self._worker is not None:
+            self._worker.wait()
+            self._complete()
+
+    def _load(self) -> list[dict[str, Any]] | None:
+        try:
+            return self._query_records()
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Partner directory loading failed")
+            return None
+
+    @with_session()
+    def _query_records(self, *, session: Session) -> list[dict[str, Any]]:
+        rows = session.scalars(
+            select(DTiers)
+            .where(DTiers.type_tiers == self._tier_type)
+            .order_by(DTiers.code_tiers, DTiers.raison_sociale)
+        ).all()
+        return [self._serialize(record) for record in rows]
+
+    @staticmethod
+    def _serialize(record: DTiers) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "code": record.code_tiers,
+            "name": record.raison_sociale,
+            "description": record.commentaire or record.nom_commercial or "",
+            "commercialName": record.nom_commercial or "",
+            "phone": record.telephone or "",
+            "secondaryPhone": record.telephone_secondaire or "",
+            "email": record.email or "",
+            "address": record.adresse or "",
+            "postalCode": record.code_postal or "",
+            "city": record.ville or "",
+            "taxId": record.identifiant_fiscal or "",
+            "ice": record.ice or "",
+            "comment": record.commentaire or "",
+        }
+
+    def _delete(self, partner_ids: list[int]) -> int | str:
+        try:
+            return self._delete_records(partner_ids)
+        except IntegrityError:
+            return "tier_in_use"
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Partner deletion failed")
+            return "service_unavailable"
+
+    @with_session()
+    def _delete_records(self, partner_ids: list[int], *, session: Session) -> int | str:
+        existing_ids = list(
+            session.scalars(
+                select(DTiers.id).where(
+                    DTiers.id.in_(partner_ids),
+                    DTiers.type_tiers == self._tier_type,
+                )
+            )
+        )
+        if len(existing_ids) != len(partner_ids):
+            return "not_found"
+        document_count = session.scalar(
+            select(func.count()).select_from(DDocuments).where(DDocuments.tier_id.in_(existing_ids))
+        )
+        payment_count = session.scalar(
+            select(func.count())
+            .select_from(DReglements)
+            .where(DReglements.tier_id.in_(existing_ids))
+        )
+        if document_count or payment_count:
+            return "tier_in_use"
+        session.execute(delete(DTiers).where(DTiers.id.in_(existing_ids)))
+        return len(existing_ids)
+
+
+class PartnerEditorModel(QObject):
+    busyChanged = Signal()
+    codeGenerated = Signal(str)
+    codeGenerationFailed = Signal(str)
+    validationFailed = Signal(str)
+    partnerSaved = Signal(int, str)
+    saveFailed = Signal(str)
+
+    def __init__(
+        self,
+        tier_type: DTiersTypeTiers,
+        parent: QObject | None = None,
+        *,
+        user_session: UserSession | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._logger = get_logger(__name__)
+        self._tier_type = tier_type
+        self._code_prefix, self._code_width = {
+            DTiersTypeTiers.CLIENT: ("CLI-", 4),
+            DTiersTypeTiers.FOURNISSEUR: ("FRN-", 4),
+        }[tier_type]
+        self._user_session = user_session
+        self._worker: _Worker | None = None
+        self._operation = ""
+        self._closing = False
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        return self._worker is not None
+
+    @Slot()
+    def generateCode(self) -> None:
+        if self.busy or self._closing:
+            return
+        self._start("code", self._load_code)
+
+    @Slot("QVariantMap")
+    def savePartner(self, partner: dict[str, Any]) -> None:
+        if self.busy or self._closing:
+            return
+        normalized = self._normalize(partner)
+        if isinstance(normalized, str):
+            self.validationFailed.emit(normalized)
+            return
+        creator_id = self._user_session.user_id if self._user_session else None
+        self._start("save", lambda: self._save(normalized, creator_id))
+
+    def _start(self, operation: str, callback: Callable[[], Any]) -> None:
+        self._operation = operation
+        self._worker = _Worker(callback, self)
+        self._worker.finished.connect(self._complete)
+        self.busyChanged.emit()
+        self._worker.start()
+
+    @Slot()
+    def _complete(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        operation = self._operation
+        result = worker.result
+        self._worker = None
+        self._operation = ""
+        self.busyChanged.emit()
+        worker.deleteLater()
+        if self._closing:
+            return
+        if operation == "code":
+            if isinstance(result, str):
+                self.codeGenerated.emit(result)
+            else:
+                self.codeGenerationFailed.emit("service_unavailable")
+        elif isinstance(result, dict):
+            self.partnerSaved.emit(result["id"], result["code"])
+        else:
+            self.saveFailed.emit(str(result or "service_unavailable"))
+
+    @Slot()
+    def shutdown(self) -> None:
+        self._closing = True
+        if self._worker is not None:
+            self._worker.wait()
+            self._complete()
+
+    @staticmethod
+    def _normalize(partner: dict[str, Any]) -> dict[str, Any] | str:
+        code = str(partner.get("code") or "").strip()
+        name = str(partner.get("name") or "").strip()
+        try:
+            partner_id = int(partner.get("id") or 0)
+        except (TypeError, ValueError):
+            return "invalid_id"
+        if partner_id < 0:
+            return "invalid_id"
+        automatic_code = bool(partner.get("automaticCode")) and partner_id == 0
+        if not name or (not code and not automatic_code):
+            return "required_fields"
+        return {
+            "id": partner_id,
+            "code": code,
+            "automaticCode": automatic_code,
+            "name": name,
+            "commercialName": PartnerEditorModel._optional_text(partner, "commercialName"),
+            "phone": PartnerEditorModel._optional_text(partner, "phone"),
+            "secondaryPhone": PartnerEditorModel._optional_text(partner, "secondaryPhone"),
+            "email": PartnerEditorModel._optional_text(partner, "email"),
+            "address": PartnerEditorModel._optional_text(partner, "address"),
+            "postalCode": PartnerEditorModel._optional_text(partner, "postalCode"),
+            "city": PartnerEditorModel._optional_text(partner, "city"),
+            "taxId": PartnerEditorModel._optional_text(partner, "taxId"),
+            "ice": PartnerEditorModel._optional_text(partner, "ice"),
+            "comment": PartnerEditorModel._optional_text(partner, "comment"),
+        }
+
+    @staticmethod
+    def _optional_text(partner: dict[str, Any], key: str) -> str | None:
+        value = str(partner.get(key) or "").strip()
+        return value or None
+
+    def _load_code(self) -> str | None:
+        try:
+            return self._query_next_code()
+        except (SQLAlchemyError, RuntimeError, ValueError):
+            self._logger.exception("Partner code generation failed")
+            return None
+
+    @with_session()
+    def _query_next_code(self, *, session: Session) -> str:
+        return self._next_saved_code(session)
+
+    def _next_saved_code(self, session: Session, *, lock: bool = False) -> str:
+        statement = (
+            select(DTiers.code_tiers)
+            .where(
+                DTiers.type_tiers == self._tier_type,
+                DTiers.code_tiers.like(f"{self._code_prefix}%"),
+            )
+            .order_by(DTiers.id.desc())
+            .limit(1)
+        )
+        if lock:
+            statement = statement.with_for_update()
+        last_code = session.scalar(statement)
+        return next_code(last_code, prefix=self._code_prefix, width=self._code_width)
+
+    def _save(self, partner: dict[str, Any], creator_id: int | None) -> dict[str, Any] | str:
+        try:
+            return self._save_record(partner, creator_id)
+        except IntegrityError:
+            return "duplicate_code"
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Partner save failed")
+            return "service_unavailable"
+
+    @with_session()
+    def _save_record(
+        self,
+        partner: dict[str, Any],
+        creator_id: int | None,
+        *,
+        session: Session,
+    ) -> dict[str, Any] | str:
+        partner_id = partner["id"]
+        record = session.get(DTiers, partner_id) if partner_id else None
+        if partner_id and (record is None or record.type_tiers != self._tier_type):
+            return "not_found"
+        if record is None:
+            code = (
+                self._next_saved_code(session, lock=True)
+                if partner["automaticCode"]
+                else partner["code"]
+            )
+            record = DTiers(
+                code_tiers=code,
+                raison_sociale=partner["name"],
+                type_tiers=self._tier_type,
+                cree_par=creator_id,
+            )
+            session.add(record)
+        else:
+            record.code_tiers = partner["code"]
+        record.raison_sociale = partner["name"]
+        record.nom_commercial = partner["commercialName"]
+        record.telephone = partner["phone"]
+        record.telephone_secondaire = partner["secondaryPhone"]
+        record.email = partner["email"]
+        record.adresse = partner["address"]
+        record.code_postal = partner["postalCode"]
+        record.ville = partner["city"]
+        record.identifiant_fiscal = partner["taxId"]
+        record.ice = partner["ice"]
+        record.commentaire = partner["comment"]
+        session.flush()
+        return {"id": int(record.id), "code": record.code_tiers}
