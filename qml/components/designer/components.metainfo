@@ -351,6 +351,24 @@ MetaInfo {
         }
     }
     Type {
+        name: "components.EntityListView"
+        ItemLibraryEntry {
+            name: "EntityListView"
+            category: "AZENZ / Components"
+            version: "1.0"
+            requiredImport: "components"
+        }
+    }
+    Type {
+        name: "components.PartnerEditorView"
+        ItemLibraryEntry {
+            name: "PartnerEditorView"
+            category: "AZENZ / Components"
+            version: "1.0"
+            requiredImport: "components"
+        }
+    }
+    Type {
         name: "components.WindowTitleBar"
         ItemLibraryEntry {
             name: "WindowTitleBar"

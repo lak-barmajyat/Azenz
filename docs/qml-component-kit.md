@@ -49,7 +49,7 @@ python preview_kit.py
 | HTML section | Project folder | QML types and variants |
 | --- | --- | --- |
 | 01–04, 17: foundations, colors, typography, spacing | `qml/theme` | `Colors`, `Typography`, `Theme` singletons; `Label` in controls; `DensityScope` in layouts |
-| 05: buttons | `qml/controls` | `AzenzButton`: primary, secondary, ghost, danger, toolbar, icon; compact, standard, comfortable; `IconButton`; loading/disabled/hover/pressed/focus |
+| 05: buttons | `qml/controls` | `AzenzButton`: primary, navy, secondary, ghost, danger, toolbar, icon; compact, standard, comfortable; `IconButton`; loading/disabled/hover/pressed/focus |
 | 06: inputs | `qml/controls` | `AzenzTextField`: text, number, currency, search, password, documentCode; `InputField`: label, required marker, helper/error line; `NumberInput`: range/step controls; readOnly, valid, error, disabled |
 | 07: selection | `qml/controls` | `AzenzCheckBox` including partial selection, `AzenzRadioButton`, `AzenzSwitch`, `AzenzComboBox` with optional search and disabled entries, `DateInput`, `DatePicker` |
 | 08: navigation | `qml/components` | `Sidebar`, `SidebarGroup`, `SidebarItem`, `CompanyIdentityArea`, `BottomBrandingArea`, `ApplicationMenuBar`, `Breadcrumb` |

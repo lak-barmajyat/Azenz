@@ -42,8 +42,8 @@ Rectangle {
             color: Colors.surface
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
                 spacing: 6
                 AzenzButton {
                     id: create
@@ -121,7 +121,7 @@ Rectangle {
             visible: text !== ""
             color: Colors.danger
             Layout.fillWidth: true
-            Layout.leftMargin: 16
+            Layout.leftMargin: 12
             Layout.topMargin: 6
         }
         DataGrid {
@@ -130,12 +130,12 @@ Rectangle {
             rows: root.records
             columns: root.columns
             viewState: root.viewState
-            density: "comfortable"
+            density: "compact"
             headerBackground: Colors.navy
             headerForeground: Colors.surface
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: 16
+            Layout.margins: 12
         }
     }
 }

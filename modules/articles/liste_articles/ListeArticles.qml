@@ -6,7 +6,7 @@ ListeArticlesView {
     property var sourceRows: []
     property var sourceFamilies: []
     property string backendError: ""
-    property var appliedFilters: ({code: "", designation: "", familyCode: "", family: ""})
+    property var appliedFilters: ({code: "", designation: "", family: ""})
     property var pendingDelete: []
     signal actionRequested(string action, var records)
 
@@ -18,9 +18,6 @@ ListeArticlesView {
         return grid.selectedIds.indexOf(row.id) >= 0;
     })
     readonly property var availableFamilies: backend ? backend.families : sourceFamilies
-    familyCodes: [{text: qsTr("Tous les codes"), value: ""}].concat(availableFamilies.map(function(family) {
-        return {text: String(family.code || ""), value: String(family.code || "")};
-    }))
     families: [{text: qsTr("Toutes les familles"), value: ""}].concat(availableFamilies.map(function(family) {
         return {text: String(family.name || ""), value: String(family.name || "")};
     }))
@@ -28,18 +25,17 @@ ListeArticlesView {
         var filters = root.appliedFilters;
         return String(row.code || "").toLowerCase().indexOf(filters.code) >= 0
             && String(row.designation || "").toLowerCase().indexOf(filters.designation) >= 0
-            && (!filters.familyCode || String(row.familyCode || "") === filters.familyCode)
             && (!filters.family || String(row.family || "") === filters.family);
     })
     columns: [
-        {key: "code", title: qsTr("CODE ARTICLE"), type: "code", width: 130},
+        {key: "code", title: qsTr("CODE ARTICLE"), type: "code"},
         {key: "designation", title: qsTr("DÉSIGNATION"), width: 350, fill: true, wrap: true},
-        {key: "stock", title: qsTr("STOCK RÉEL"), type: "int", alignment: "right", width: 115},
-        {key: "family", title: qsTr("FAMILLE"), width: 165},
-        {key: "purchaseTtc", title: qsTr("PA TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 135},
-        {key: "saleHt", title: qsTr("PV HT"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 130},
-        {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right", width: 80},
-        {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right", width: 140}
+        {key: "stock", title: qsTr("STOCK RÉEL"), type: "int", alignment: "right"},
+        {key: "family", title: qsTr("FAMILLE")},
+        {key: "purchaseTtc", title: qsTr("PA TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right"},
+        {key: "saleHt", title: qsTr("PV HT"), type: "currency", suffix: qsTr("MAD"), alignment: "right"},
+        {key: "vat", title: qsTr("TVA"), type: "dec", suffix: "%", alignment: "right"},
+        {key: "saleTtc", title: qsTr("PV TTC"), type: "currency", suffix: qsTr("MAD"), alignment: "right"}
     ]
 
     Component.onCompleted: {
@@ -66,14 +62,12 @@ ListeArticlesView {
         appliedFilters = {
             code: codeFilter.text.trim().toLowerCase(),
             designation: designationFilter.text.trim().toLowerCase(),
-            familyCode: familyCodeFilter.currentValue || "",
             family: familyFilter.currentValue || ""
         };
     }
     function resetFilters() {
         codeFilter.text = "";
         designationFilter.text = "";
-        familyCodeFilter.currentIndex = 0;
         familyFilter.currentIndex = 0;
         applyFilters();
     }
@@ -99,6 +93,15 @@ ListeArticlesView {
     Connections {
         target: root.deleteButton
         function onClicked() { root.requestAction("delete"); }
+    }
+    Connections {
+        target: root.refreshButton
+        function onClicked() {
+            if (root.backend)
+                root.backend.refresh();
+            else
+                root.actionRequested("refresh", []);
+        }
     }
     Connections {
         target: root.applyButton

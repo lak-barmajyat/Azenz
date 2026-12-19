@@ -16,6 +16,7 @@ Rectangle {
     property string paymentPageTitle: qsTr("Nouveau règlement")
     property string purchaseDocumentPageTitle: qsTr("Nouveau document")
     property string articlePageTitle: qsTr("Nouvel article")
+    property string directoryAction: "new"
     readonly property var pageTitles: ({"dashboard": qsTr("Tableau de bord"),
                                         "sales": qsTr("Ventes"),
                                         "sales/new": qsTr("Nouveau document"),
@@ -25,16 +26,28 @@ Rectangle {
                                         "stock": qsTr("Stockage"),
                                         "stock/new": qsTr("Nouveau document"),
                                         "clients": qsTr("Clients"),
+                                        "clients/new": qsTr("Nouveau client"),
                                         "suppliers": qsTr("Fournisseurs"),
+                                        "suppliers/new": qsTr("Nouveau fournisseur"),
                                         "articles": qsTr("Articles"),
                                         "articles/new": qsTr("Nouvel article"),
-                                        "families": qsTr("Familles")})
-    readonly property string pageTitle: currentPage === "articles/new" ? articlePageTitle
+                                        "families": qsTr("Familles"),
+                                        "families/new": qsTr("Nouvelle famille")})
+    readonly property string pageTitle: currentPage === "clients/new"
+                                        ? (directoryAction === "edit" ? qsTr("Modifier le client") : qsTr("Nouveau client"))
+                                        : currentPage === "suppliers/new"
+                                        ? (directoryAction === "edit" ? qsTr("Modifier le fournisseur") : qsTr("Nouveau fournisseur"))
+                                        : currentPage === "families/new"
+                                        ? (directoryAction === "edit" ? qsTr("Modifier la famille") : qsTr("Nouvelle famille"))
+                                        : currentPage === "articles/new" ? articlePageTitle
                                         : currentPage === "sales/new" ? documentPageTitle
                                         : currentPage === "payments/edit" ? paymentPageTitle
                                         : currentPage === "purchases/new" ? purchaseDocumentPageTitle
                                         : pageTitles[currentPage] || currentPage
-    readonly property string pagePath: currentPage === "articles/new" ? qsTr("Catalogue  >  Articles  >  %1").arg(pageTitle)
+    readonly property string pagePath: currentPage === "clients/new" ? qsTr("Tiers  >  Clients  >  %1").arg(pageTitle)
+                                     : currentPage === "suppliers/new" ? qsTr("Tiers  >  Fournisseurs  >  %1").arg(pageTitle)
+                                     : currentPage === "families/new" ? qsTr("Catalogue  >  Familles  >  %1").arg(pageTitle)
+                                     : currentPage === "articles/new" ? qsTr("Catalogue  >  Articles  >  %1").arg(pageTitle)
                                      : currentPage === "sales/new" ? qsTr("Documents  >  Ventes  >  %1").arg(pageTitle)
                                      : currentPage === "purchases/new" ? qsTr("Documents  >  Achats  >  %1").arg(pageTitle)
                                      : currentPage === "stock/new" ? qsTr("Documents  >  Stockage  >  %1").arg(pageTitle)
@@ -50,6 +63,7 @@ Rectangle {
     property alias sidebar: sidebar
     property alias contentFrame: contentFrame
     signal navigationRequested(string page)
+    signal logoutRequested
     signal quitRequested
     signal minimizeRequested
     signal maximizeRequested

@@ -20,6 +20,8 @@ DocumentTypeBadge 1.0 DocumentTypeBadge.qml
 DropdownMenu 1.0 DropdownMenu.qml
 DropdownMenuItem 1.0 DropdownMenuItem.qml
 EmptyState 1.0 EmptyState.qml
+EntityListBehavior 1.0 EntityListBehavior.qml
+EntityListView 1.0 EntityListView.ui.qml
 FinancialTotal 1.0 FinancialTotal.qml
 WindowResizeHandles 1.0 WindowResizeHandles.qml
 InlineBanner 1.0 InlineBanner.qml
@@ -28,6 +30,8 @@ MenuSeparator 1.0 MenuSeparator.qml
 MetricCard 1.0 MetricCard.qml
 OverflowMenuButton 1.0 OverflowMenuButton.qml
 PageActionToolbar 1.0 PageActionToolbar.qml
+PartnerEditorBehavior 1.0 PartnerEditorBehavior.qml
+PartnerEditorView 1.0 PartnerEditorView.ui.qml
 Popover 1.0 Popover.qml
 Sidebar 1.0 Sidebar.qml
 SidebarGroup 1.0 SidebarGroup.qml

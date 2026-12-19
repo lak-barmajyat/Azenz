@@ -510,10 +510,6 @@ NouveauDocView {
             root.saveDocument();
         }
     }
-    Connections {
-        target: root.validateButton
-        function onClicked() { root.validationRequested(); }
-    }
     AzenzDialog {
         id: discardChanges
         objectName: "nouveauDocAchatsDiscardChanges"

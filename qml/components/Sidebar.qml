@@ -65,6 +65,7 @@ Rectangle {
     ]
     signal navigate(string page)
     signal reinitializeRequested(string page)
+    signal logoutRequested
     implicitWidth: collapsed ? Theme.sidebarCollapsed : Theme.sidebarExpanded
     implicitHeight: 640
     Behavior on implicitWidth {
@@ -153,6 +154,7 @@ Rectangle {
         BottomBrandingArea {
             collapsed: root.collapsed
             Layout.fillWidth: true
+            onLogoutRequested: root.logoutRequested()
         }
     }
 }

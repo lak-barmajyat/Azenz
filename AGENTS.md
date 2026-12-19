@@ -17,6 +17,7 @@ Azenz is a desktop ERP application built with:
 - Never modify database schemas without following migration rules.
 - Never commit or push unless explicitly requested.
 - Always use Conventional Commits for commit messages (for example, `feat(ui): add stock entry table`).
+- Name new task branches with a Git change-type prefix such as `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, or `chore/`, followed by a descriptive kebab-case name (for example, `feat/stock-entry-table`).
 
 ### Role and Scope Boundaries
 - Infer the agent's role from the user's prompt and the task context when it is clear; do not ask the user to restate an obvious role.

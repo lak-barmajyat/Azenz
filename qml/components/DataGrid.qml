@@ -19,6 +19,7 @@ Rectangle {
     property string footerHint: qsTr("Défilement continu")
     property var rows: [] // Plain JS record array; replace after backend updates.
     property var columns: [] // {key, title, width, type, alignment, sortable, editable}
+    property int defaultColumnWidth: 150
     property var resizedWidths: ({})
     readonly property var contentWidths: {
         var widths = ({});
@@ -124,7 +125,7 @@ Rectangle {
             return {
                 key: column.key,
                 title: column.title || column.key,
-                width: column.width || 140,
+                width: column.width || defaultColumnWidth,
                 alignment: column.alignment || "left"
             };
         });
@@ -139,7 +140,7 @@ Rectangle {
     }
     function baseWidth(column) {
         return Math.max(contentWidths[column.key] || 0,
-                        resizedWidths[column.key] === undefined ? column.width || 140 : resizedWidths[column.key]);
+                        resizedWidths[column.key] === undefined ? column.width || defaultColumnWidth : resizedWidths[column.key]);
     }
     function setColumnWidth(key, width) {
         var next = Object.assign({}, resizedWidths);
@@ -212,11 +213,11 @@ Rectangle {
             currentColumn = Math.max(0, Math.min(columns.length - 1, currentColumn + (event.key === Qt.Key_Left ? -1 : 1)));
             var cellX = selectable ? 36 : 0;
             for (var c = 0; c < currentColumn; ++c)
-                cellX += displayColumns[c].width || 140;
+                cellX += displayColumns[c].width || defaultColumnWidth;
             if (cellX < horizontal.contentX)
                 horizontal.contentX = cellX;
-            else if (cellX + (displayColumns[currentColumn].width || 140) > horizontal.contentX + horizontal.width)
-                horizontal.contentX = cellX + (displayColumns[currentColumn].width || 140) - horizontal.width;
+            else if (cellX + (displayColumns[currentColumn].width || defaultColumnWidth) > horizontal.contentX + horizontal.width)
+                horizontal.contentX = cellX + (displayColumns[currentColumn].width || defaultColumnWidth) - horizontal.width;
         } else if (event.key === Qt.Key_Space && currentRow >= 0)
             toggle(displayRows[currentRow]);
         else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && currentRow >= 0 && displayRows[currentRow].enabled !== false)
@@ -269,7 +270,7 @@ Rectangle {
             }
             onResizeStarted: function (column) {
                 var displayed = root.displayColumns;
-                root.resizeStartWidth = displayed[column].width || 140;
+                root.resizeStartWidth = displayed[column].width || root.defaultColumnWidth;
                 root.setColumnWidth(displayed[column].key, root.resizeStartWidth);
             }
             onResizeRequested: function (column, delta) {
