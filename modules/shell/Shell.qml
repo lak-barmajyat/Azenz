@@ -731,7 +731,11 @@ ShellView {
         ignoreUnknownSignals: true
         function onBackRequested() { root.showPage("families"); }
         function onSaveRequested(record) { root.directorySaveRequested("families", record); }
-        function onSaved() { root.showPage("families"); }
+        function onSaved() {
+            if (root.familyList && root.familyList.backend)
+                root.familyList.backend.refresh();
+            root.showPage("families");
+        }
     }
 
     onPageDataChanged: if (root.sales)

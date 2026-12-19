@@ -9,7 +9,9 @@ EntityListView {
     typeOptions: [
         {text: qsTr("Tous les types"), value: ""},
         {text: qsTr("Marchandise"), value: "Marchandise"},
-        {text: qsTr("Service"), value: "Service"}
+        {text: qsTr("Service"), value: "Service"},
+        {text: qsTr("Numérique"), value: "Numérique"},
+        {text: qsTr("Matière première"), value: "Matière première"}
     ]
     columns: [
         {key: "code", title: qsTr("CODE FAMILLE"), type: "code"},
