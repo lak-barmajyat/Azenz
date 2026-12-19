@@ -10,6 +10,8 @@ from modules.articles.liste_articles import ListeArticlesModel
 from modules.articles.nouvel_article import NouvelArticleModel
 from modules.clients.liste_clients import ListeClientsModel
 from modules.clients.nouveau_client import NouveauClientModel
+from modules.familles.liste_familles import ListeFamillesModel
+from modules.familles.nouvelle_famille import NouvelleFamilleModel
 from modules.fournisseurs.liste_fournisseurs import ListeFournisseursModel
 from modules.fournisseurs.nouveau_fournisseur import NouveauFournisseurModel
 from modules.login.model import LoginModel
@@ -38,12 +40,14 @@ def run_application(argv: list[str]) -> int:
     article_editor_model = NouvelArticleModel(engine, user_session=user_session)
     client_editor_model = NouveauClientModel(engine, user_session=user_session)
     supplier_editor_model = NouveauFournisseurModel(engine, user_session=user_session)
+    family_editor_model = NouvelleFamilleModel(engine, user_session=user_session)
     app.aboutToQuit.connect(document_model.shutdown)
     app.aboutToQuit.connect(purchase_document_model.shutdown)
     app.aboutToQuit.connect(stock_document_model.shutdown)
     app.aboutToQuit.connect(article_editor_model.shutdown)
     app.aboutToQuit.connect(client_editor_model.shutdown)
     app.aboutToQuit.connect(supplier_editor_model.shutdown)
+    app.aboutToQuit.connect(family_editor_model.shutdown)
     app.aboutToQuit.connect(connection_monitor.shutdown)
     engine.rootContext().setContextProperty("nouveauDocModel", document_model)
     engine.rootContext().setContextProperty("nouveauDocAchatsModel", purchase_document_model)
@@ -51,6 +55,7 @@ def run_application(argv: list[str]) -> int:
     engine.rootContext().setContextProperty("nouvelArticleModel", article_editor_model)
     engine.rootContext().setContextProperty("nouveauClientModel", client_editor_model)
     engine.rootContext().setContextProperty("nouveauFournisseurModel", supplier_editor_model)
+    engine.rootContext().setContextProperty("nouvelleFamilleModel", family_editor_model)
     model = LoginModel(engine, user_session=user_session)
     sales_model = ListeVentesModel(engine)
     purchase_model = ListeAchatsModel(engine)
@@ -58,6 +63,7 @@ def run_application(argv: list[str]) -> int:
     article_model = ListeArticlesModel(engine)
     client_model = ListeClientsModel(engine)
     supplier_model = ListeFournisseursModel(engine)
+    family_model = ListeFamillesModel(engine)
     payments_model = ListeReglementsModel(engine)
     payment_editor_model = NouveauReglementModel(engine, user_session=user_session)
     engine.addImportPath(str(PROJECT_ROOT))
@@ -69,6 +75,7 @@ def run_application(argv: list[str]) -> int:
     engine.rootContext().setContextProperty("listeArticlesModel", article_model)
     engine.rootContext().setContextProperty("listeClientsModel", client_model)
     engine.rootContext().setContextProperty("listeFournisseursModel", supplier_model)
+    engine.rootContext().setContextProperty("listeFamillesModel", family_model)
     engine.rootContext().setContextProperty("listeReglementsModel", payments_model)
     engine.rootContext().setContextProperty("nouveauReglementModel", payment_editor_model)
     engine.rootContext().setContextProperty("databaseConnectionMonitor", connection_monitor)
@@ -79,6 +86,7 @@ def run_application(argv: list[str]) -> int:
     app.aboutToQuit.connect(article_model.shutdown)
     app.aboutToQuit.connect(client_model.shutdown)
     app.aboutToQuit.connect(supplier_model.shutdown)
+    app.aboutToQuit.connect(family_model.shutdown)
     app.aboutToQuit.connect(payments_model.shutdown)
     app.aboutToQuit.connect(payment_editor_model.shutdown)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "App.qml")))

@@ -59,7 +59,7 @@ Rectangle {
                             id: code
                             label: qsTr("Code famille")
                             required: true
-                            placeholderText: qsTr("Ex : FAM-011")
+                            placeholderText: qsTr("Généré automatiquement")
                             Layout.preferredWidth: 240
                         }
                         InputField {
@@ -104,7 +104,9 @@ Rectangle {
                                 id: familyType
                                 model: [
                                     {text: qsTr("Marchandise"), value: "Marchandise"},
-                                    {text: qsTr("Service"), value: "Service"}
+                                    {text: qsTr("Service"), value: "Service"},
+                                    {text: qsTr("Numérique"), value: "Numérique"},
+                                    {text: qsTr("Matière première"), value: "Matière première"}
                                 ]
                                 currentIndex: 0
                                 Layout.fillWidth: true
