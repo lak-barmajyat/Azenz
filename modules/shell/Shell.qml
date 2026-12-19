@@ -554,6 +554,33 @@ ShellView {
         logoutConfirmation.open();
     }
 
+    function handleMenuCommand(command) {
+        if (command === "new-sales")
+            openSalesDocument("new", 0);
+        else if (command === "new-purchases")
+            openPurchaseDocument("new", 0);
+        else if (command === "new-stock")
+            openStockDocument("new", 0);
+        else if (command === "new-payment-client")
+            openPayment("new", 0, "clients");
+        else if (command === "new-payment-supplier")
+            openPayment("new", 0, "fournisseurs");
+        else if (command === "new-article")
+            openArticle("new", null);
+        else if (command === "new-client")
+            openDirectory("clients", "new", null);
+        else if (command === "new-supplier")
+            openDirectory("suppliers", "new", null);
+        else if (command === "new-family")
+            openDirectory("families", "new", null);
+        else if (command === "logout")
+            requestLogout();
+        else if (command === "quit")
+            requestQuit();
+        else if (command === "sidebar")
+            sidebar.collapsed = !sidebar.collapsed;
+    }
+
     function resetAfterLogout() {
         currentPage = "dashboard";
         visitedPages = ({});
@@ -782,12 +809,7 @@ ShellView {
     }
     Connections {
         target: root.menuBar
-        function onCommandTriggered(command) {
-            if (command === "quit")
-                root.requestQuit();
-            else if (command === "sidebar")
-                root.sidebar.collapsed = !root.sidebar.collapsed;
-        }
+        function onCommandTriggered(command) { root.handleMenuCommand(command); }
     }
     Connections {
         target: root.sidebar

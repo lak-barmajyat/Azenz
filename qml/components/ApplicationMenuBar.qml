@@ -10,6 +10,9 @@ C.MenuBar {
     property bool embedded: false
     signal commandTriggered(string command)
     implicitHeight: 32
+    function openNewMenu() {
+        newMenu.popup(root, 8, root.height);
+    }
     delegate: C.MenuBarItem {
         id: item
         implicitHeight: 32
@@ -30,37 +33,89 @@ C.MenuBar {
     }
     DropdownMenu {
         title: qsTr("Fichier")
-        DropdownMenuItem {
-            text: qsTr("Nouveau document")
+        DropdownMenu {
+            id: newMenu
+            title: qsTr("Nouveau")
             iconName: "add"
             shortcutText: "Ctrl+N"
-            onTriggered: root.commandTriggered("new")
-        }
-        DropdownMenuItem {
-            text: qsTr("Ouvrir…")
-            iconName: "open"
-            shortcutText: "Ctrl+O"
-            onTriggered: root.commandTriggered("open")
-        }
-        DropdownMenuItem {
-            text: qsTr("Enregistrer")
-            iconName: "save"
-            shortcutText: "Ctrl+S"
-            onTriggered: root.commandTriggered("save")
-        }
-        DropdownMenuItem {
-            text: qsTr("Imprimer")
-            iconName: "print"
-            shortcutText: "Ctrl+P"
-            onTriggered: root.commandTriggered("print")
+            DropdownMenuItem {
+                text: qsTr("Document de vente")
+                iconName: "sales"
+                onTriggered: root.commandTriggered("new-sales")
+            }
+            DropdownMenuItem {
+                text: qsTr("Document d’achat")
+                iconName: "cart"
+                onTriggered: root.commandTriggered("new-purchases")
+            }
+            DropdownMenuItem {
+                text: qsTr("Document de stock")
+                iconName: "warehouse"
+                onTriggered: root.commandTriggered("new-stock")
+            }
+            DropdownMenuItem {
+                text: qsTr("Règlement client")
+                iconName: "payments"
+                onTriggered: root.commandTriggered("new-payment-client")
+            }
+            DropdownMenuItem {
+                text: qsTr("Règlement fournisseur")
+                iconName: "payments"
+                onTriggered: root.commandTriggered("new-payment-supplier")
+            }
+            MenuSeparator {}
+            DropdownMenuItem {
+                text: qsTr("Article")
+                iconName: "box"
+                onTriggered: root.commandTriggered("new-article")
+            }
+            DropdownMenuItem {
+                text: qsTr("Client")
+                iconName: "users"
+                onTriggered: root.commandTriggered("new-client")
+            }
+            DropdownMenuItem {
+                text: qsTr("Fournisseur")
+                iconName: "truck"
+                onTriggered: root.commandTriggered("new-supplier")
+            }
+            DropdownMenuItem {
+                text: qsTr("Famille")
+                iconName: "categories"
+                onTriggered: root.commandTriggered("new-family")
+            }
         }
         MenuSeparator {}
         DropdownMenuItem {
-            text: qsTr("Quitter")
+            text: qsTr("Déconnexion")
             iconName: "logout"
+            shortcutText: "Ctrl+Shift+L"
+            onTriggered: root.commandTriggered("logout")
+        }
+        DropdownMenuItem {
+            text: qsTr("Quitter")
+            iconName: "close"
             shortcutText: "Alt+F4"
             onTriggered: root.commandTriggered("quit")
         }
+    }
+    Shortcut {
+        sequence: "Ctrl+N"
+        context: Qt.ApplicationShortcut
+        enabled: root.visible
+        onActivated: root.openNewMenu()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        context: Qt.ApplicationShortcut
+        enabled: root.visible
+        onActivated: root.commandTriggered("logout")
+    }
+    Shortcut {
+        sequence: "Alt+F4"
+        context: Qt.ApplicationShortcut
+        enabled: root.visible
+        onActivated: root.commandTriggered("quit")
     }
     DropdownMenu {
         title: qsTr("Édition")

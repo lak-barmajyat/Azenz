@@ -6,6 +6,8 @@ import "../theme"
 C.Menu {
     id: root
     property var targetRecord: null
+    property string iconName: ""
+    property string shortcutText: ""
     width: 260
     padding: 4
     margins: 8

@@ -9,10 +9,16 @@ C.MenuItem {
     property string iconName: ""
     property string shortcutText: ""
     property bool destructive: false
+    readonly property string subMenuIconName: root.subMenu
+                                                   && typeof root.subMenu.iconName !== "undefined"
+                                               ? root.subMenu.iconName : ""
+    readonly property string subMenuShortcutText: root.subMenu
+                                                       && typeof root.subMenu.shortcutText !== "undefined"
+                                                   ? root.subMenu.shortcutText : ""
     implicitHeight: 28
     implicitWidth: 244
     leftPadding: 12
-    rightPadding: 12
+    rightPadding: root.subMenu ? 32 : 12
     hoverEnabled: true
     indicator: Item {}
     arrow: Icon {
@@ -26,8 +32,8 @@ C.MenuItem {
     contentItem: RowLayout {
         spacing: 8
         Icon {
-            name: root.checked ? "check" : root.iconName || "info"
-            visible: root.iconName !== "" || root.checkable
+            name: root.checked ? "check" : root.iconName || root.subMenuIconName || "info"
+            visible: root.iconName !== "" || root.subMenuIconName !== "" || root.checkable
             color: root.destructive ? Colors.danger : Colors.textSecondary
             Layout.preferredWidth: 16
             Layout.preferredHeight: 16
@@ -39,10 +45,10 @@ C.MenuItem {
             color: !root.enabled ? Colors.disabledText : root.destructive ? Colors.danger : Colors.text
         }
         Label {
-            text: root.shortcutText
+            text: root.shortcutText || root.subMenuShortcutText
             font.pixelSize: 11
             color: Colors.textSecondary
-            visible: !root.subMenu
+            visible: text !== ""
         }
     }
     background: Rectangle {

@@ -107,11 +107,27 @@ class ShellHistoryTests(unittest.TestCase):
         self.assertIsNotNone(dialog)
         logout_spy = QSignalSpy(self.shell.logoutRequested)
 
-        self.invoke("requestLogout")
+        self.invoke("handleMenuCommand", "logout")
         self.app.processEvents()
 
         self.assertEqual(logout_spy.count(), 0)
         self.assertEqual(dialog.property("message"), "Voulez-vous vraiment vous déconnecter ?")
+
+    def test_file_menu_creation_commands_open_editors(self) -> None:
+        commands = [
+            ("new-sales", "sales/new"),
+            ("new-purchases", "purchases/new"),
+            ("new-stock", "stock/new"),
+            ("new-payment-client", "payments/edit"),
+            ("new-article", "articles/new"),
+            ("new-client", "clients/new"),
+        ]
+
+        for command, page in commands:
+            with self.subTest(command=command):
+                self.invoke("handleMenuCommand", command)
+                self.app.processEvents()
+                self.assertEqual(self.shell.property("currentPage"), page)
 
 
 if __name__ == "__main__":
