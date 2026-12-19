@@ -21,6 +21,15 @@ class NouveauContextMenuTests(unittest.TestCase):
         self.assertIn("onDoubleClicked: root.requestEdit(existingRow.modelData)", source)
         self.assertIn("onClicked: root.requestEdit(existingRow.modelData)", source)
 
+    def test_entity_lists_mirror_toolbar_actions_in_the_row_menu(self) -> None:
+        source = self.source("qml/components/EntityListBehavior.qml")
+        self.assertIn("function onContextMenuRequested(record, x, y)", source)
+        self.assertIn("id: rowMenu", source)
+        for action in ("Nouveau", "Modifier", "Supprimer", "Actualiser"):
+            self.assertIn(f'text: qsTr("{action}")', source)
+        self.assertIn('root.requestAction("edit", [rowMenu.targetRecord])', source)
+        self.assertIn('root.requestAction("delete", [rowMenu.targetRecord])', source)
+
     def test_stock_line_updates_keep_edited_values(self) -> None:
         source = self.source("modules/stockage/nouveau_document/NouveauDocument.qml")
         self.assertIn("Object.assign({}, record || {}, suggestion || {}, values || {})", source)
