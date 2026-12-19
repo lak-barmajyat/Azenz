@@ -5,9 +5,10 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
-from PySide6.QtCore import Q_ARG, QMetaObject, Qt, QUrl
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtTest import QSignalSpy
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -100,6 +101,17 @@ class ShellHistoryTests(unittest.TestCase):
 
         self.assertEqual(self.shell.property("currentPage"), "payments")
         self.assertIsNotNone(self.shell.property("payments"))
+
+    def test_logout_requires_confirmation(self) -> None:
+        dialog = self.shell.findChild(QObject, "logoutConfirmationDialog")
+        self.assertIsNotNone(dialog)
+        logout_spy = QSignalSpy(self.shell.logoutRequested)
+
+        self.invoke("requestLogout")
+        self.app.processEvents()
+
+        self.assertEqual(logout_spy.count(), 0)
+        self.assertEqual(dialog.property("message"), "Voulez-vous vraiment vous déconnecter ?")
 
 
 if __name__ == "__main__":

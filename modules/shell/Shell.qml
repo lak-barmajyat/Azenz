@@ -32,6 +32,7 @@ ShellView {
     property string paymentEditorReturnPage: "payments"
     property string pendingModuleReset: ""
     property string pendingDirectoryNavigation: ""
+    property bool logoutHasUnsavedChanges: false
     property var pageHistory: []
     property var visitedPages: ({})
     property var lastModulePages: ({
@@ -549,10 +550,8 @@ ShellView {
     }
 
     function requestLogout() {
-        if (hasUnsavedChanges())
-            logoutWarning.open();
-        else
-            logoutRequested();
+        logoutHasUnsavedChanges = hasUnsavedChanges();
+        logoutConfirmation.open();
     }
 
     function resetAfterLogout() {
@@ -828,11 +827,16 @@ ShellView {
     }
 
     AzenzDialog {
-        id: logoutWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Des documents ouverts contiennent des modifications non enregistrées.")
-        supportingMessage: qsTr("Voulez-vous vous déconnecter et perdre ces modifications ?")
+        id: logoutConfirmation
+        objectName: "logoutConfirmationDialog"
+        dialogType: root.logoutHasUnsavedChanges ? "warning" : "confirmation"
+        title: qsTr("Confirmer la déconnexion")
+        message: root.logoutHasUnsavedChanges
+                 ? qsTr("Des modifications non enregistrées seront perdues.")
+                 : qsTr("Voulez-vous vraiment vous déconnecter ?")
+        supportingMessage: root.logoutHasUnsavedChanges
+                           ? qsTr("Confirmez la déconnexion pour abandonner ces modifications et revenir à l’écran de connexion.")
+                           : qsTr("Vous reviendrez à l’écran de connexion.")
         confirmText: qsTr("Se déconnecter")
         onAccepted: root.logoutRequested()
     }
