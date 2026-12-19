@@ -26,12 +26,6 @@ Item {
             return value.toLocaleString(Qt.locale("fr_FR"), "f", cellType === "int" ? 0 : 2);
         return String(value);
     }
-    Rectangle {
-        anchors.fill: parent
-        color: "transparent"
-        border.color: Colors.navy
-        visible: root.focused
-    }
     Label {
         id: label
         anchors.fill: parent

@@ -22,8 +22,6 @@ Rectangle {
     signal activated
     implicitHeight: Math.max(Theme.rowHeight(density), wrapMeasure.implicitHeight + 12)
     color: !enabled ? Colors.disabled : selected ? Colors.rowSelected : hover.hovered ? Colors.rowHover : "white"
-    border.width: focused ? 1 : 0
-    border.color: Colors.navy
     HoverHandler {
         id: hover
     }
@@ -88,5 +86,22 @@ Rectangle {
         width: parent.width
         height: 1
         color: Colors.subtle
+    }
+    Item {
+        anchors.fill: parent
+        visible: root.focused
+        z: 2
+        Rectangle {
+            anchors.top: parent.top
+            width: parent.width
+            height: 1
+            color: Colors.navy
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Colors.navy
+        }
     }
 }
