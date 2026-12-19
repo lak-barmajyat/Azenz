@@ -9,7 +9,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.reglements.liste_reglements.printing import render_payments
+from services.list_pagination import ListPagination, PageResult
 from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
@@ -72,11 +73,15 @@ class ListeReglementsModel(QObject):
         self._closing = False
         self._worker: _Worker | None = None
         self._operation = ""
+        self._reload_pending = False
         self._source: list[dict[str, Any]] = []
         self._records: list[dict[str, Any]] = []
+        self._pagination = ListPagination()
         self._totals = {"total": 0.0, "affected": 0.0, "remaining": 0.0, "cancelled": 0.0}
         self._counts = {"clients": 0, "suppliers": 0}
         self._filters: dict[str, Any] = {"category": "clients"}
+        self._sort_key = "date"
+        self._sort_direction = "desc"
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
@@ -85,6 +90,10 @@ class ListeReglementsModel(QObject):
     @Property(list, notify=dataChanged)
     def records(self) -> list[dict[str, Any]]:
         return self._records
+
+    @Property(int, notify=dataChanged)
+    def totalCount(self) -> int:
+        return self._pagination.total_count if not self._preview else len(self._records)
 
     @Property(dict, notify=dataChanged)
     def totals(self) -> dict[str, float]:
@@ -96,12 +105,37 @@ class ListeReglementsModel(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        if self._closing or self._worker is not None:
+        if self._closing:
+            return
+        if self._worker is not None:
+            self._reload_pending = True
+            self._pagination.reset()
+            self._records = []
+            self.dataChanged.emit()
             return
         if self._preview:
             self._publish()
             return
-        self._start("load", self._load)
+        self._pagination.reset()
+        self._records = []
+        self.dataChanged.emit()
+        self._start("load", lambda: self._load_page(0))
+
+    @Slot()
+    def loadMore(self) -> None:
+        if self._closing or self._preview or self.busy or not self._pagination.has_more:
+            return
+        self._start("append", lambda: self._load_page(self._pagination.offset))
+
+    @Slot(str, str)
+    def setSort(self, key: str, direction: str) -> None:
+        allowed = {"code", "tier", "mode", "date", "amount", "documents", "comment"}
+        if key not in allowed or direction not in {"asc", "desc"}:
+            return
+        if (key, direction) == (self._sort_key, self._sort_direction):
+            return
+        self._sort_key, self._sort_direction = key, direction
+        self.refresh()
 
     def _start(self, operation: str, callback: Callable[[], Any]) -> None:
         self._operation = operation
@@ -121,12 +155,23 @@ class ListeReglementsModel(QObject):
         self._operation = ""
         self.busyChanged.emit()
         worker.deleteLater()
-        if operation == "load":
-            if not isinstance(result, list):
+        if self._reload_pending and operation in {"load", "append"}:
+            self._reload_pending = False
+            self.refresh()
+            return
+        if operation in {"load", "append"}:
+            if not isinstance(result, dict):
                 self.loadFailed.emit("service_unavailable")
             else:
-                self._source = result
-                self._publish()
+                page = result["page"]
+                if operation == "append":
+                    self._pagination.append(page)
+                else:
+                    self._pagination.replace(page)
+                self._records = self._pagination.records
+                self._totals = result["totals"]
+                self._counts = result["counts"]
+                self.dataChanged.emit()
         elif operation == "cancel":
             if isinstance(result, int):
                 self.cancellationCompleted.emit(result)
@@ -242,7 +287,7 @@ class ListeReglementsModel(QObject):
         if start is not None and end is not None and start > end:
             self.validationFailed.emit("invalid_range")
             return
-        self._filters = {
+        filters = {
             "category": category,
             "code": code.strip().casefold(),
             "tierCode": tier_code.strip().casefold(),
@@ -253,7 +298,13 @@ class ListeReglementsModel(QObject):
             "from": start,
             "to": end,
         }
-        self._publish()
+        if filters == self._filters:
+            return
+        self._filters = filters
+        if self._preview:
+            self._publish()
+        else:
+            self.refresh()
 
     @Slot("QVariantList")
     def setPreviewRecords(self, records: list[dict[str, Any]]) -> None:
@@ -318,15 +369,64 @@ class ListeReglementsModel(QObject):
             and (filters.get("to") is None or payment_date <= filters["to"])
         )
 
-    def _load(self) -> list[dict[str, Any]] | None:
+    def _load_page(self, offset: int) -> dict[str, Any] | None:
         try:
-            return self._load_records()
+            return self._load_records(offset)
         except (SQLAlchemyError, RuntimeError):
             self._logger.exception("Payment list query failed")
             return None
 
     @with_session()
-    def _load_records(self, *, session: Session) -> list[dict[str, Any]]:
+    def _load_records(self, offset: int = 0, *, session: Session) -> dict[str, Any]:
+        filters = self._filters
+        tier_type = "FOURNISSEUR" if filters.get("category") == "fournisseurs" else "CLIENT"
+        conditions = [DTiers.type_tiers == tier_type]
+        if filters.get("code"):
+            conditions.append(DReglements.code_reglement.ilike(f"%{filters['code']}%"))
+        if filters.get("tierCode"):
+            conditions.append(DTiers.code_tiers.ilike(f"%{filters['tierCode']}%"))
+        if filters.get("tier"):
+            conditions.append(DTiers.raison_sociale.ilike(f"%{filters['tier']}%"))
+        if filters.get("comment"):
+            value = f"%{filters['comment']}%"
+            conditions.append(
+                or_(DReglements.description.ilike(value), DReglements.reference_piece.ilike(value))
+            )
+        if filters.get("mode"):
+            reverse_modes = {label: raw for raw, label in self._MODE_LABELS.items()}
+            conditions.append(
+                DReglements.mode_reglement == reverse_modes.get(filters["mode"], filters["mode"])
+            )
+        if filters.get("status"):
+            reverse_statuses = {label: raw for raw, (label, _) in self._STATUS_LABELS.items()}
+            conditions.append(
+                DReglements.statut_reglement
+                == reverse_statuses.get(filters["status"], filters["status"])
+            )
+        if filters.get("from"):
+            conditions.append(DReglements.date_reglement >= filters["from"])
+        if filters.get("to"):
+            conditions.append(
+                DReglements.date_reglement <= datetime.combine(filters["to"], datetime.max.time())
+            )
+        first_document = (
+            select(func.min(DDocuments.code_document))
+            .join(DDocumentReglements, DDocumentReglements.document_id == DDocuments.id)
+            .where(DDocumentReglements.reglement_id == DReglements.id)
+            .correlate(DReglements)
+            .scalar_subquery()
+        )
+        sort_columns = {
+            "code": DReglements.code_reglement,
+            "tier": DTiers.raison_sociale,
+            "mode": DReglements.mode_reglement,
+            "date": DReglements.date_reglement,
+            "amount": DReglements.montant_total,
+            "documents": first_document,
+            "comment": DReglements.description,
+        }
+        sort_column = sort_columns[self._sort_key]
+        ordering = sort_column.desc() if self._sort_direction == "desc" else sort_column.asc()
         rows = session.execute(
             select(
                 DReglements.id,
@@ -345,9 +445,17 @@ class ListeReglementsModel(QObject):
                 DTiers.type_tiers,
             )
             .join(DTiers, DReglements.tier_id == DTiers.id)
-            .where(DTiers.type_tiers.in_(("CLIENT", "FOURNISSEUR")))
-            .order_by(DReglements.date_reglement.desc(), DReglements.id.desc())
+            .where(*conditions)
+            .order_by(ordering, DReglements.id.desc())
+            .offset(offset)
+            .limit(self._pagination.page_size)
         ).all()
+        total = (
+            session.scalar(
+                select(func.count()).select_from(DReglements).join(DTiers).where(*conditions)
+            )
+            or 0
+        )
         payment_ids = [row.id for row in rows]
         document_rows = session.execute(
             select(
@@ -393,7 +501,48 @@ class ListeReglementsModel(QObject):
                     "allocationCount": len(documents_by_payment.get(int(row.id), [])),
                 }
             )
-        return records
+        active_condition = DReglements.statut_reglement != DReglementsStatutReglement.ANNULE
+        totals = session.execute(
+            select(
+                func.coalesce(
+                    func.sum(case((active_condition, DReglements.montant_total), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(case((active_condition, DReglements.montant_affecte), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(case((active_condition, DReglements.montant_restant), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(case((~active_condition, DReglements.montant_total), else_=0)), 0
+                ),
+            )
+            .join(DTiers)
+            .where(*conditions)
+        ).one()
+        count_rows = session.execute(
+            select(DTiers.type_tiers, func.count())
+            .select_from(DReglements)
+            .join(DTiers)
+            .where(DTiers.type_tiers.in_(("CLIENT", "FOURNISSEUR")))
+            .group_by(DTiers.type_tiers)
+        ).all()
+        counts = {"clients": 0, "suppliers": 0}
+        for raw_type, count in count_rows:
+            key = (
+                "suppliers" if getattr(raw_type, "value", raw_type) == "FOURNISSEUR" else "clients"
+            )
+            counts[key] = int(count)
+        return {
+            "page": PageResult(records, int(total)),
+            "totals": {
+                "total": float(totals[0]),
+                "affected": float(totals[1]),
+                "remaining": float(totals[2]),
+                "cancelled": float(totals[3]),
+            },
+            "counts": counts,
+        }
 
     def _cancel(self, payment_ids: list[int]) -> int | str:
         try:

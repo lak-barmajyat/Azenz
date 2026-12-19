@@ -12,6 +12,9 @@ Rectangle {
     property var documentTypes: []
     property string filterError: ""
     property bool busy: false
+    property int totalCount: rows.length
+    property bool loadingMore: false
+    property bool serverSideSorting: false
     property alias grid: grid
     property alias codeFilter: filterBar.codeFilter
     property alias typeFilter: filterBar.typeFilter
@@ -115,6 +118,9 @@ Rectangle {
             objectName: "stockGrid"
             rows: root.rows
             columns: root.columns
+            totalCount: root.totalCount
+            loadingMore: root.loadingMore
+            serverSideSorting: root.serverSideSorting
             density: "compact"
             footerSummary: qsTr("Lignes : %1 • Sélectionnés : %2").arg(root.rows.length).arg(selectionCount)
             footerHint: qsTr("Défilement continu")

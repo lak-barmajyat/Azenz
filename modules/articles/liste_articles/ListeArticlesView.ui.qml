@@ -10,6 +10,9 @@ Rectangle {
     property var records: []
     property var columns: []
     property var families: []
+    property int totalCount: records.length
+    property bool loadingMore: false
+    property bool serverSideSorting: false
     property alias grid: grid
     property alias codeFilter: codeFilter
     property alias designationFilter: designationFilter
@@ -116,6 +119,9 @@ Rectangle {
             id: grid
             objectName: "articlesGrid"
             rows: root.records
+            totalCount: root.totalCount
+            loadingMore: root.loadingMore
+            serverSideSorting: root.serverSideSorting
             columns: root.columns
             density: "compact"
             headerBackground: Colors.navy

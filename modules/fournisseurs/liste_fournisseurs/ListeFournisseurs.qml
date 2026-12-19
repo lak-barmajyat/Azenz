@@ -6,7 +6,10 @@ ListeFournisseursView {
     property var sourceRows: []
     property string backendError: ""
     signal actionRequested(string action, var records)
-    records: behavior.filteredRows
+    records: backend ? backend.records : behavior.filteredRows
+    totalCount: backend ? backend.totalCount : records.length
+    loadingMore: backend ? backend.busy && records.length > 0 : false
+    serverSideSorting: Boolean(backend)
 
     // qmllint disable unqualified
     readonly property var backend: typeof listeFournisseursModel !== "undefined" ? listeFournisseursModel : null
@@ -31,6 +34,7 @@ ListeFournisseursView {
         id: behavior
         view: root
         sourceRows: root.backend ? root.backend.records : root.sourceRows
+        backend: root.backend
         onActionRequested: function(action, records) { root.dispatchAction(action, records); }
     }
     Connections {

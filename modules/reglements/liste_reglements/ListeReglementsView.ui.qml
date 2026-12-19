@@ -12,6 +12,9 @@ Rectangle {
     property int supplierCount: 0
     property string filterError: ""
     property bool busy: false
+    property int totalCount: rows.length
+    property bool loadingMore: false
+    property bool serverSideSorting: false
     property alias activeTab: tabs.currentIndex
     property alias filters: filters
     property alias grid: grid
@@ -140,6 +143,9 @@ Rectangle {
             Layout.bottomMargin: 12
             Layout.minimumHeight: root.height < 600 ? 140 : 156
             rows: root.rows
+            totalCount: root.totalCount
+            loadingMore: root.loadingMore
+            serverSideSorting: root.serverSideSorting
             density: "compact"
             headerBackground: Colors.navy
             headerForeground: Colors.surface

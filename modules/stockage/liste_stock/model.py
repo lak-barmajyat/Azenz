@@ -9,7 +9,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from database.models.d_stock import DStock
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.stockage.document_printing import render_stock_documents
+from services.list_pagination import ListPagination, PageResult
 from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
@@ -51,13 +52,27 @@ class ListeStockModel(QObject):
         self._logger = get_logger(__name__)
         self._preview = preview
         self._records: list[dict[str, Any]] = []
+        self._pagination = ListPagination()
+        self._document_types: list[str] = []
+        self._filters: dict[str, Any] = {"code": "", "type": "", "from": None, "to": None}
+        self._sort_key = "date"
+        self._sort_direction = "desc"
         self._worker: _Worker | None = None
         self._operation = ""
         self._closing = False
+        self._reload_pending = False
 
     @Property(list, notify=dataChanged)
     def records(self) -> list[dict[str, Any]]:
         return self._records
+
+    @Property(int, notify=dataChanged)
+    def totalCount(self) -> int:
+        return self._pagination.total_count if not self._preview else len(self._records)
+
+    @Property(list, notify=dataChanged)
+    def documentTypes(self) -> list[str]:
+        return self._document_types
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
@@ -65,12 +80,54 @@ class ListeStockModel(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        if self.busy or self._closing:
+        if self._closing:
+            return
+        if self.busy:
+            self._reload_pending = True
+            self._pagination.reset()
+            self._records = []
+            self.dataChanged.emit()
             return
         if self._preview:
             self.dataChanged.emit()
             return
-        self._start("load", self._load)
+        self._pagination.reset()
+        self._records = []
+        self.dataChanged.emit()
+        self._start("load", lambda: self._load_page(0))
+
+    @Slot()
+    def loadMore(self) -> None:
+        if self.busy or self._closing or self._preview or not self._pagination.has_more:
+            return
+        self._start("append", lambda: self._load_page(self._pagination.offset))
+
+    @Slot(str, str, str, str)
+    def applyFilters(self, code: str, document_type: str, from_date: str, to_date: str) -> None:
+        try:
+            start = datetime.fromisoformat(from_date).date() if from_date else None
+            end = datetime.fromisoformat(to_date).date() if to_date else None
+        except ValueError:
+            return
+        if start is not None and end is not None and start > end:
+            return
+        filters = {"code": code.strip(), "type": document_type, "from": start, "to": end}
+        if filters == self._filters:
+            return
+        self._filters = filters
+        self.refresh()
+
+    @Slot(str, str)
+    def setSort(self, key: str, direction: str) -> None:
+        if key not in {"code", "type", "date", "status", "comment"} or direction not in {
+            "asc",
+            "desc",
+        }:
+            return
+        if (key, direction) == (self._sort_key, self._sort_direction):
+            return
+        self._sort_key, self._sort_direction = key, direction
+        self.refresh()
 
     @Slot("QVariantList")
     def deleteDocuments(self, document_ids: list[int]) -> None:
@@ -100,9 +157,19 @@ class ListeStockModel(QObject):
         self._operation = ""
         self.busyChanged.emit()
         worker.deleteLater()
-        if operation == "load":
-            if isinstance(result, list):
-                self._records = result
+        if self._reload_pending and operation in {"load", "append"}:
+            self._reload_pending = False
+            self.refresh()
+            return
+        if operation in {"load", "append"}:
+            if isinstance(result, dict):
+                page = result["page"]
+                if operation == "append":
+                    self._pagination.append(page)
+                else:
+                    self._pagination.replace(page)
+                self._records = self._pagination.records
+                self._document_types = result["types"]
                 self.dataChanged.emit()
             else:
                 self.loadFailed.emit("service_unavailable")
@@ -128,9 +195,9 @@ class ListeStockModel(QObject):
             self._worker.wait()
             self._complete()
 
-    def _load(self) -> list[dict[str, Any]] | None:
+    def _load_page(self, offset: int) -> dict[str, Any] | None:
         try:
-            return self._query_records()
+            return self._query_records(offset)
         except (SQLAlchemyError, RuntimeError):
             self._logger.exception("Stock document loading failed")
             return None
@@ -284,14 +351,46 @@ class ListeStockModel(QObject):
         ]
 
     @with_session()
-    def _query_records(self, *, session: Session) -> list[dict[str, Any]]:
+    def _query_records(self, offset: int = 0, *, session: Session) -> dict[str, Any]:
+        conditions = [PTypesDocuments.domaine == "STOCK", DDocuments.supprime == 0]
+        if self._filters["code"]:
+            conditions.append(DDocuments.code_document.ilike(f"%{self._filters['code']}%"))
+        if self._filters["type"]:
+            conditions.append(PTypesDocuments.nom_type_document == self._filters["type"])
+        if self._filters["from"]:
+            conditions.append(DDocuments.date_document >= self._filters["from"])
+        if self._filters["to"]:
+            conditions.append(
+                DDocuments.date_document
+                <= datetime.combine(self._filters["to"], datetime.max.time())
+            )
+        sort_columns = {
+            "code": DDocuments.code_document,
+            "type": PTypesDocuments.nom_type_document,
+            "date": DDocuments.date_document,
+            "status": DDocuments.status,
+            "comment": DDocuments.commentaire,
+        }
+        sort_column = sort_columns[self._sort_key]
+        ordering = sort_column.desc() if self._sort_direction == "desc" else sort_column.asc()
+        total = (
+            session.scalar(
+                select(func.count())
+                .select_from(DDocuments)
+                .join(PTypesDocuments)
+                .where(*conditions)
+            )
+            or 0
+        )
         rows = session.execute(
             select(DDocuments, PTypesDocuments)
             .join(PTypesDocuments, DDocuments.type_document_id == PTypesDocuments.id)
-            .where(PTypesDocuments.domaine == "STOCK", DDocuments.supprime == 0)
-            .order_by(DDocuments.date_document.desc(), DDocuments.id.desc())
+            .where(*conditions)
+            .order_by(ordering, DDocuments.id.desc())
+            .offset(offset)
+            .limit(self._pagination.page_size)
         ).all()
-        return [
+        records = [
             {
                 "id": document.id,
                 "code": document.code_document,
@@ -305,6 +404,14 @@ class ListeStockModel(QObject):
             }
             for document, document_type in rows
         ]
+        types = list(
+            session.scalars(
+                select(PTypesDocuments.nom_type_document)
+                .where(PTypesDocuments.domaine == "STOCK")
+                .order_by(PTypesDocuments.nom_type_document)
+            ).all()
+        )
+        return {"page": PageResult(records, int(total)), "types": types}
 
     @staticmethod
     def _type_variant(document_type: PTypesDocuments) -> str:

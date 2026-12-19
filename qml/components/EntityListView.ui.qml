@@ -9,6 +9,9 @@ Rectangle {
     property var records: []
     property var columns: []
     property var typeOptions: []
+    property int totalCount: records.length
+    property bool loadingMore: false
+    property bool serverSideSorting: false
     property string codePlaceholder: ""
     property string namePlaceholder: ""
     property string emptyTitle: qsTr("Aucun résultat")
@@ -123,6 +126,9 @@ Rectangle {
             headerBackground: Colors.navy
             headerForeground: Colors.surface
             viewState: root.records.length === 0 ? "empty" : "default"
+            totalCount: root.totalCount
+            loadingMore: root.loadingMore
+            serverSideSorting: root.serverSideSorting
             emptyTitle: root.emptyTitle
             Layout.fillWidth: true
             Layout.fillHeight: true

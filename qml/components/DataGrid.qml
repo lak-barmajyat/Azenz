@@ -45,6 +45,8 @@ Rectangle {
     property int currentRow: -1
     property int currentColumn: 0
     property int totalCount: rows.length
+    property bool serverSideSorting: false
+    property bool loadingMore: false
     property string errorMessage: qsTr("Impossible de charger les données.")
     property int sortColumn: -1
     property string sortDirection: "asc"
@@ -75,7 +77,7 @@ Rectangle {
     }
     readonly property var displayRows: {
         var result = rows.slice();
-        if (sortColumn >= 0 && sortColumn < columns.length) {
+        if (!serverSideSorting && sortColumn >= 0 && sortColumn < columns.length) {
             var field = columns[sortColumn].key;
             var type = columns[sortColumn].type;
             result.sort(function (a, b) {
@@ -98,6 +100,7 @@ Rectangle {
     signal cellEdited(var record, string key, var value)
     signal retryRequested
     signal loadMoreRequested
+    signal sortRequested(string key, string direction)
     implicitWidth: 1080
     implicitHeight: Math.max(320, headerHeight + rows.length * rowHeight + footer.implicitHeight + 2)
     color: Colors.surface
@@ -189,6 +192,13 @@ Rectangle {
         focusRow(index);
         contextMenuRequested(displayRows[index], x, y);
     }
+    function requestMoreIfNeeded() {
+        if (viewState !== "default" || loadingMore || rows.length >= totalCount)
+            return;
+        var remaining = list.contentHeight - list.contentY - list.height;
+        if (remaining <= rowHeight * 5)
+            loadMoreRequested();
+    }
     onRowsChanged: {
         selectedIds = selectedIds.filter(function (id) {
             return rows.some(function (row) {
@@ -267,6 +277,8 @@ Rectangle {
                 root.sortDirection = root.sortColumn === column && root.sortDirection === "asc" ? "desc" : "asc";
                 root.sortColumn = column;
                 root.currentRow = -1;
+                if (root.serverSideSorting)
+                    root.sortRequested(root.columns[column].key, root.sortDirection);
             }
             onResizeStarted: function (column) {
                 var displayed = root.displayColumns;
@@ -285,8 +297,8 @@ Rectangle {
             model: root.viewState === "default" ? root.displayRows : []
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            onMovementEnded: if (atYEnd && root.rows.length < root.totalCount)
-                root.loadMoreRequested()
+            onContentYChanged: root.requestMoreIfNeeded()
+            onMovementEnded: root.requestMoreIfNeeded()
             WheelHandler {
                 acceptedModifiers: Qt.ShiftModifier
                 target: null

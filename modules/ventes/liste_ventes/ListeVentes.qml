@@ -21,11 +21,11 @@ ListeVentesView {
     readonly property var backend: typeof listeVentesModel !== "undefined" ? listeVentesModel : null
     // qmllint enable unqualified
     property bool loadError: false
-    records: backend ? backend.records.filter(function (row) {
-        return String(row.clientCode || "").toLowerCase().indexOf(clientCodeFilter.text.trim().toLowerCase()) >= 0
-                && String(row.client || "").toLowerCase().indexOf(clientFilter.text.trim().toLowerCase()) >= 0;
-    }) : []
-    viewState: backend && backend.busy ? "loading" : loadError || !backend ? "error" : "default"
+    records: backend ? backend.records : []
+    totalCount: backend ? backend.totalCount : records.length
+    loadingMore: backend ? backend.busy && records.length > 0 : false
+    serverSideSorting: Boolean(backend) && !previewMode
+    viewState: backend && backend.busy && records.length === 0 ? "loading" : loadError || !backend ? "error" : "default"
     documentTypes: [
         {
             text: qsTr("Tous les types"),
@@ -39,7 +39,7 @@ ListeVentesView {
     }) : [])
     Component.onCompleted: {
         if (backend) {
-            backend.applyFilters("", "", "", "");
+            backend.applyFilters("", "", "", "", "", "");
             if (previewMode)
                 backend.setPreviewRecords(sourceRows);
             else
@@ -142,7 +142,10 @@ ListeVentesView {
             return;
         }
         if (backend)
-            backend.applyFilters(codeFilter.text, typeFilter.currentValue || "", fromDate.hasValue ? Qt.formatDate(fromDate.value, "yyyy-MM-dd") : "", toDate.hasValue ? Qt.formatDate(toDate.value, "yyyy-MM-dd") : "");
+            backend.applyFilters(codeFilter.text, clientCodeFilter.text, clientFilter.text,
+                                 typeFilter.currentValue || "",
+                                 fromDate.hasValue ? Qt.formatDate(fromDate.value, "yyyy-MM-dd") : "",
+                                 toDate.hasValue ? Qt.formatDate(toDate.value, "yyyy-MM-dd") : "");
     }
     function resetFilters() {
         updatingFilters = true;
@@ -199,6 +202,14 @@ ListeVentesView {
         function onTextChanged() {
             root.applyFilters();
         }
+    }
+    Connections {
+        target: root.clientCodeFilter
+        function onTextChanged() { root.applyFilters(); }
+    }
+    Connections {
+        target: root.clientFilter
+        function onTextChanged() { root.applyFilters(); }
     }
     Connections {
         target: root.typeFilter
@@ -277,6 +288,11 @@ ListeVentesView {
         function onClicked() {
             root.requestAction("refresh");
         }
+    }
+    Connections {
+        target: root.grid
+        function onLoadMoreRequested() { if (root.backend) root.backend.loadMore(); }
+        function onSortRequested(key, direction) { if (root.backend) root.backend.setSort(key, direction); }
     }
     Connections {
         target: root.grid

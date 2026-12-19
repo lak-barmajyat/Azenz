@@ -11,6 +11,9 @@ Rectangle {
     property var columns: []
     property var documentTypes: []
     property string viewState: "default"
+    property int totalCount: records.length
+    property bool loadingMore: false
+    property bool serverSideSorting: false
     property string filterError: ""
     property string userName: "Mohammed"
     property string connectionText: qsTr("Hors connexion")
@@ -130,6 +133,9 @@ Rectangle {
             rows: root.records
             columns: root.columns
             viewState: root.viewState
+            totalCount: root.totalCount
+            loadingMore: root.loadingMore
+            serverSideSorting: root.serverSideSorting
             density: "compact"
             headerBackground: Colors.navy
             headerForeground: Colors.surface

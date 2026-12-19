@@ -15,7 +15,10 @@ ListeStockView {
 
     rows: previewMode ? sourceRows : backend ? backend.records : []
     busy: backend ? backend.busy : false
-    documentTypes: typeOptions(sourceRows)
+    totalCount: backend && !previewMode ? backend.totalCount : rows.length
+    loadingMore: backend && !previewMode ? backend.busy && rows.length > 0 : false
+    serverSideSorting: Boolean(backend) && !previewMode
+    documentTypes: previewMode ? typeOptions(sourceRows) : [qsTr("Tous les types")].concat(backend ? backend.documentTypes : [])
     columns: [
         { key: "code", title: qsTr("CODE DOC"), type: "code" },
         { key: "type", title: qsTr("TYPE DE DOC"), type: "status", variantKey: "typeVariant" },
@@ -45,12 +48,18 @@ ListeStockView {
         filterError = "";
         var code = codeFilter.text.toLowerCase();
         var type = typeFilter.currentIndex > 0 ? documentTypes[typeFilter.currentIndex] : "";
-        rows = sourceRows.filter(function (row) {
-            var parts = String(row.date || "").split("/");
-            var date = parts.length === 3 ? new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])).getTime() : NaN;
-            return String(row.code || "").toLowerCase().indexOf(code) >= 0
-                && (!type || row.type === type) && date >= start && date <= end;
-        });
+        if (previewMode) {
+            rows = sourceRows.filter(function (row) {
+                var parts = String(row.date || "").split("/");
+                var date = parts.length === 3 ? new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])).getTime() : NaN;
+                return String(row.code || "").toLowerCase().indexOf(code) >= 0
+                    && (!type || row.type === type) && date >= start && date <= end;
+            });
+        } else if (backend) {
+            backend.applyFilters(codeFilter.text, type,
+                                 fromDate.hasValue ? Qt.formatDate(fromDate.value, "yyyy-MM-dd") : "",
+                                 toDate.hasValue ? Qt.formatDate(toDate.value, "yyyy-MM-dd") : "");
+        }
         grid.selectedIds = [];
     }
     function resetFilters() {
@@ -107,8 +116,8 @@ ListeStockView {
     onSourceRowsChanged: if (previewMode) applyFilters()
     Connections {
         target: root.backend
-        function onDataChanged() { root.sourceRows = root.backend.records; root.applyFilters(); }
-        function onDeleteCompleted(count) { root.filterError = ""; root.applyFilters(); }
+        function onDataChanged() { root.filterError = ""; }
+        function onDeleteCompleted(count) { root.filterError = ""; }
         function onLoadFailed(code) { root.filterError = qsTr("Impossible de charger les documents de stock."); }
         function onDeleteFailed(code) {
             root.filterError = code === "negative_stock"
@@ -149,6 +158,11 @@ ListeStockView {
     Connections {
         target: root.resetButton
         function onClicked() { root.resetFilters(); }
+    }
+    Connections {
+        target: root.grid
+        function onLoadMoreRequested() { if (root.backend && !root.previewMode) root.backend.loadMore(); }
+        function onSortRequested(key, direction) { if (root.backend && !root.previewMode) root.backend.setSort(key, direction); }
     }
     Connections {
         target: root.grid

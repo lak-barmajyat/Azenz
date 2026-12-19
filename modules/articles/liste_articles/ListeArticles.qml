@@ -21,12 +21,15 @@ ListeArticlesView {
     families: [{text: qsTr("Toutes les familles"), value: ""}].concat(availableFamilies.map(function(family) {
         return {text: String(family.name || ""), value: String(family.name || "")};
     }))
-    records: (backend ? backend.records : sourceRows).filter(function(row) {
+    records: backend ? backend.records : sourceRows.filter(function(row) {
         var filters = root.appliedFilters;
         return String(row.code || "").toLowerCase().indexOf(filters.code) >= 0
             && String(row.designation || "").toLowerCase().indexOf(filters.designation) >= 0
             && (!filters.family || String(row.family || "") === filters.family);
     })
+    totalCount: backend ? backend.totalCount : records.length
+    loadingMore: backend ? backend.busy && records.length > 0 : false
+    serverSideSorting: Boolean(backend)
     columns: [
         {key: "code", title: qsTr("CODE ARTICLE"), type: "code"},
         {key: "designation", title: qsTr("DÉSIGNATION"), width: 350, fill: true, wrap: true},
@@ -64,6 +67,9 @@ ListeArticlesView {
             designation: designationFilter.text.trim().toLowerCase(),
             family: familyFilter.currentValue || ""
         };
+        if (backend)
+            backend.applyFilters(codeFilter.text, designationFilter.text,
+                                 familyFilter.currentValue || "");
     }
     function resetFilters() {
         codeFilter.text = "";
@@ -116,6 +122,14 @@ ListeArticlesView {
     }
     Connections {
         target: root.grid
+        function onLoadMoreRequested() {
+            if (root.backend)
+                root.backend.loadMore();
+        }
+        function onSortRequested(key, direction) {
+            if (root.backend)
+                root.backend.setSort(key, direction);
+        }
         function onContextMenuRequested(record, x, y) {
             rowMenu.targetRecord = record;
             rowMenu.popup(root.grid, x, y);

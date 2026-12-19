@@ -19,6 +19,9 @@ ListeReglementsView {
 
     rows: backend ? backend.records : []
     busy: backend ? backend.busy : false
+    totalCount: backend ? backend.totalCount : rows.length
+    loadingMore: backend ? backend.busy && rows.length > 0 : false
+    serverSideSorting: Boolean(backend) && !previewMode
     clientCount: backend ? backend.counts.clients : 0
     supplierCount: backend ? backend.counts.suppliers : 0
 
@@ -82,8 +85,6 @@ ListeReglementsView {
         applyFilters();
         if (previewMode)
             backend.setPreviewRecords(sourceRows);
-        else
-            backend.refresh();
     }
     onSourceRowsChanged: if (previewMode && backend) backend.setPreviewRecords(sourceRows)
     onActiveTabChanged: {
@@ -134,6 +135,8 @@ ListeReglementsView {
     Connections { target: root.refreshButton; function onClicked() { if (root.backend) root.backend.refresh(); } }
     Connections {
         target: root.grid
+        function onLoadMoreRequested() { if (root.backend) root.backend.loadMore(); }
+        function onSortRequested(key, direction) { if (root.backend) root.backend.setSort(key, direction); }
         function onRowActivated(record) { root.requestAction("edit", [record]); }
         function onContextMenuRequested(record, x, y) {
             rowMenu.targetRecord = record;

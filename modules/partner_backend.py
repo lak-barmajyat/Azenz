@@ -13,6 +13,7 @@ from database.models.d_reglements import DReglements
 from database.models.d_tiers import DTiers, DTiersTypeTiers
 from database.session import with_session
 from services.code_generation import next_code
+from services.list_pagination import ListPagination, PageResult
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -43,13 +44,22 @@ class PartnerListModel(QObject):
         self._logger = get_logger(__name__)
         self._tier_type = tier_type
         self._records: list[dict[str, Any]] = []
+        self._pagination = ListPagination()
+        self._filters = {"code": "", "name": ""}
+        self._sort_key = "code"
+        self._sort_direction = "asc"
         self._worker: _Worker | None = None
         self._operation = ""
         self._closing = False
+        self._reload_pending = False
 
     @Property(list, notify=dataChanged)
     def records(self) -> list[dict[str, Any]]:
         return self._records
+
+    @Property(int, notify=dataChanged)
+    def totalCount(self) -> int:
+        return self._pagination.total_count
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
@@ -57,9 +67,41 @@ class PartnerListModel(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        if self.busy or self._closing:
+        if self._closing:
             return
-        self._start("load", self._load)
+        if self.busy:
+            self._reload_pending = True
+            self._pagination.reset()
+            self._records = []
+            self.dataChanged.emit()
+            return
+        self._pagination.reset()
+        self._records = []
+        self.dataChanged.emit()
+        self._start("load", lambda: self._load_page(0))
+
+    @Slot()
+    def loadMore(self) -> None:
+        if self.busy or self._closing or not self._pagination.has_more:
+            return
+        self._start("append", lambda: self._load_page(self._pagination.offset))
+
+    @Slot(str, str)
+    def applyFilters(self, code: str, name: str) -> None:
+        filters = {"code": code.strip(), "name": name.strip()}
+        if filters == self._filters:
+            return
+        self._filters = filters
+        self.refresh()
+
+    @Slot(str, str)
+    def setSort(self, key: str, direction: str) -> None:
+        if key not in {"code", "name", "description"} or direction not in {"asc", "desc"}:
+            return
+        if (key, direction) == (self._sort_key, self._sort_direction):
+            return
+        self._sort_key, self._sort_direction = key, direction
+        self.refresh()
 
     @Slot("QVariantList")
     def deletePartners(self, partner_ids: list[int]) -> None:
@@ -88,9 +130,17 @@ class PartnerListModel(QObject):
         worker.deleteLater()
         if self._closing:
             return
-        if operation == "load":
-            if isinstance(result, list):
-                self._records = result
+        if self._reload_pending and operation in {"load", "append"}:
+            self._reload_pending = False
+            self.refresh()
+            return
+        if operation in {"load", "append"}:
+            if isinstance(result, PageResult):
+                if operation == "append":
+                    self._pagination.append(result)
+                else:
+                    self._pagination.replace(result)
+                self._records = self._pagination.records
                 self.dataChanged.emit()
             else:
                 self.loadFailed.emit("service_unavailable")
@@ -108,21 +158,36 @@ class PartnerListModel(QObject):
             self._worker.wait()
             self._complete()
 
-    def _load(self) -> list[dict[str, Any]] | None:
+    def _load_page(self, offset: int) -> PageResult | None:
         try:
-            return self._query_records()
+            return self._query_records(offset)
         except (SQLAlchemyError, RuntimeError):
             self._logger.exception("Partner directory loading failed")
             return None
 
     @with_session()
-    def _query_records(self, *, session: Session) -> list[dict[str, Any]]:
+    def _query_records(self, offset: int = 0, *, session: Session) -> PageResult:
+        conditions = [DTiers.type_tiers == self._tier_type]
+        if self._filters["code"]:
+            conditions.append(DTiers.code_tiers.ilike(f"%{self._filters['code']}%"))
+        if self._filters["name"]:
+            conditions.append(DTiers.raison_sociale.ilike(f"%{self._filters['name']}%"))
+        sort_columns = {
+            "code": DTiers.code_tiers,
+            "name": DTiers.raison_sociale,
+            "description": func.coalesce(DTiers.commentaire, DTiers.nom_commercial, ""),
+        }
+        sort_column = sort_columns[self._sort_key]
+        ordering = sort_column.desc() if self._sort_direction == "desc" else sort_column.asc()
+        total = session.scalar(select(func.count()).select_from(DTiers).where(*conditions)) or 0
         rows = session.scalars(
             select(DTiers)
-            .where(DTiers.type_tiers == self._tier_type)
-            .order_by(DTiers.code_tiers, DTiers.raison_sociale)
+            .where(*conditions)
+            .order_by(ordering, DTiers.id)
+            .offset(offset)
+            .limit(self._pagination.page_size)
         ).all()
-        return [self._serialize(record) for record in rows]
+        return PageResult([self._serialize(record) for record in rows], int(total))
 
     @staticmethod
     def _serialize(record: DTiers) -> dict[str, Any]:

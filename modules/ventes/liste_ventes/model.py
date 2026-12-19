@@ -9,7 +9,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -19,18 +19,17 @@ from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from modules.ventes.document_printing import render_sales_documents
+from services.list_pagination import ListPagination, PageResult
 from services.list_printing import render_list_report
 from services.logger import get_logger
 from services.paths import app_data_dir
 
 
 class _LoadThread(QThread):
-    def __init__(
-        self, operation: Callable[[], list[dict[str, Any]] | None], parent: QObject
-    ) -> None:
+    def __init__(self, operation: Callable[[], Any], parent: QObject) -> None:
         super().__init__(parent)
         self._operation = operation
-        self.records: list[dict[str, Any]] | None = None
+        self.records: Any = None
 
     def run(self) -> None:
         self.records = self._operation()
@@ -59,12 +58,18 @@ class ListeVentesModel(QObject):
         self._print_worker: _LoadThread | None = None
         self._source: list[dict[str, Any]] = []
         self._records: list[dict[str, Any]] = []
+        self._pagination = ListPagination()
         self._totals = {"ht": 0.0, "vat": 0.0, "ttc": 0.0}
         self._types: list[str] = []
         self._code = ""
         self._document_type = ""
+        self._party_code = ""
+        self._party = ""
         self._from: date | None = None
         self._to: date | None = None
+        self._sort_key = "date"
+        self._sort_direction = "desc"
+        self._reload_pending = False
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
@@ -78,6 +83,10 @@ class ListeVentesModel(QObject):
     def records(self) -> list[dict[str, Any]]:
         return self._records
 
+    @Property(int, notify=dataChanged)
+    def totalCount(self) -> int:
+        return self._pagination.total_count if not self._preview else len(self._records)
+
     @Property(dict, notify=dataChanged)
     def totals(self) -> dict[str, float]:
         return self._totals
@@ -88,12 +97,21 @@ class ListeVentesModel(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        if self._closing or self._worker is not None:
+        if self._closing:
+            return
+        if self._worker is not None:
+            self._reload_pending = True
+            self._pagination.reset()
+            self._records = []
+            self.dataChanged.emit()
             return
         if self._preview:
             self._publish()
             return
-        self._worker = _LoadThread(self._load, self)
+        self._pagination.reset()
+        self._records = []
+        self.dataChanged.emit()
+        self._worker = _LoadThread(lambda: self._load_page(0), self)
         self._worker.finished.connect(self._complete)
         self.busyChanged.emit()
         self._worker.start()
@@ -105,12 +123,52 @@ class ListeVentesModel(QObject):
             return
         self._worker = None
         self.busyChanged.emit()
+        if self._reload_pending:
+            self._reload_pending = False
+            worker.deleteLater()
+            self.refresh()
+            return
         if worker.records is None:
             self.loadFailed.emit("service_unavailable")
         else:
-            self._source = worker.records
-            self._publish()
+            result = worker.records
+            page = result["page"]
+            if self._pagination.offset:
+                self._pagination.append(page)
+            else:
+                self._pagination.replace(page)
+            self._records = self._pagination.records
+            self._totals = result["totals"]
+            types = result["types"]
+            if types != self._types:
+                self._types = types
+                self.documentTypesChanged.emit()
+            self.dataChanged.emit()
         worker.deleteLater()
+
+    @Slot()
+    def loadMore(self) -> None:
+        if (
+            self._preview
+            or self._closing
+            or self._worker is not None
+            or not self._pagination.has_more
+        ):
+            return
+        self._worker = _LoadThread(lambda: self._load_page(self._pagination.offset), self)
+        self._worker.finished.connect(self._complete)
+        self.busyChanged.emit()
+        self._worker.start()
+
+    @Slot(str, str)
+    def setSort(self, key: str, direction: str) -> None:
+        allowed = {"clientCode", "client", "documentCode", "date", "ht", "vat", "ttc"}
+        if key not in allowed or direction not in {"asc", "desc"}:
+            return
+        if (key, direction) == (self._sort_key, self._sort_direction):
+            return
+        self._sort_key, self._sort_direction = key, direction
+        self.refresh()
 
     @Slot()
     def shutdown(self) -> None:
@@ -380,8 +438,16 @@ class ListeVentesModel(QObject):
             for header in headers
         ]
 
-    @Slot(str, str, str, str)
-    def applyFilters(self, code: str, document_type: str, from_date: str, to_date: str) -> None:
+    @Slot(str, str, str, str, str, str)
+    def applyFilters(
+        self,
+        code: str,
+        party_code: str,
+        party: str,
+        document_type: str,
+        from_date: str,
+        to_date: str,
+    ) -> None:
         try:
             start = date.fromisoformat(from_date) if from_date else None
             end = date.fromisoformat(to_date) if to_date else None
@@ -391,10 +457,31 @@ class ListeVentesModel(QObject):
         if start is not None and end is not None and start > end:
             self.validationFailed.emit("invalid_range")
             return
-        self._code = code.strip().casefold()
+        filters = (
+            code.strip().casefold(),
+            party_code.strip().casefold(),
+            party.strip().casefold(),
+            document_type,
+            start,
+            end,
+        )
+        current = (
+            self._code,
+            self._party_code,
+            self._party,
+            self._document_type,
+            self._from,
+            self._to,
+        )
+        if filters == current:
+            return
+        self._code, self._party_code, self._party = filters[:3]
         self._document_type = document_type
         self._from, self._to = start, end
-        self._publish()
+        if self._preview:
+            self._publish()
+        else:
+            self.refresh()
 
     @Slot("QVariantList")
     def setPreviewRecords(self, records: list[dict[str, Any]]) -> None:
@@ -412,6 +499,8 @@ class ListeVentesModel(QObject):
             row
             for row in self._source
             if (not self._code or self._code in row["documentCode"].casefold())
+            and (not self._party_code or self._party_code in row["clientCode"].casefold())
+            and (not self._party or self._party in row["client"].casefold())
             and (not self._document_type or row["documentType"] == self._document_type)
             and (self._from is None or date.fromisoformat(row["date"]) >= self._from)
             and (self._to is None or date.fromisoformat(row["date"]) <= self._to)
@@ -434,17 +523,43 @@ class ListeVentesModel(QObject):
             self.documentTypesChanged.emit()
         self.dataChanged.emit()
 
-    def _load(self) -> list[dict[str, Any]] | None:
+    def _load_page(self, offset: int) -> dict[str, Any] | None:
         try:
-            return self._load_records()
+            return self._load_records(offset)
         except (SQLAlchemyError, RuntimeError):
             self._logger.exception("Sales list query failed")
             return None
 
     @with_session()
-    def _load_records(self, *, session: Session) -> list[dict[str, Any]]:
+    def _load_records(self, offset: int = 0, *, session: Session) -> dict[str, Any]:
         # Select all displayed fields together; no lazy queries or ORM objects cross threads.
-        rows = session.execute(
+        conditions = [DDocuments.supprime == 0, PTypesDocuments.domaine == "VENTE"]
+        if self._code:
+            conditions.append(DDocuments.code_document.ilike(f"%{self._code}%"))
+        if self._party_code:
+            conditions.append(DTiers.code_tiers.ilike(f"%{self._party_code}%"))
+        if self._party:
+            conditions.append(DTiers.raison_sociale.ilike(f"%{self._party}%"))
+        if self._document_type:
+            conditions.append(PTypesDocuments.nom_type_document == self._document_type)
+        if self._from:
+            conditions.append(DDocuments.date_document >= self._from)
+        if self._to:
+            conditions.append(
+                DDocuments.date_document <= datetime.combine(self._to, datetime.max.time())
+            )
+        columns = {
+            "clientCode": DTiers.code_tiers,
+            "client": DTiers.raison_sociale,
+            "documentCode": DDocuments.code_document,
+            "date": DDocuments.date_document,
+            "ht": DDocuments.montant_ht,
+            "vat": DDocuments.montant_tva,
+            "ttc": DDocuments.montant_ttc,
+        }
+        sort_column = columns[self._sort_key]
+        ordering = sort_column.desc() if self._sort_direction == "desc" else sort_column.asc()
+        base = (
             select(
                 DDocuments.id,
                 DDocuments.code_document,
@@ -458,10 +573,30 @@ class ListeVentesModel(QObject):
             )
             .join(DDocuments.type_document)
             .outerjoin(DDocuments.tier)
-            .where(DDocuments.supprime == 0, PTypesDocuments.domaine == "VENTE")
-            .order_by(DDocuments.date_document.desc())
+            .where(*conditions)
+        )
+        rows = session.execute(
+            base.order_by(ordering, DDocuments.id).offset(offset).limit(self._pagination.page_size)
         ).all()
-        return [
+        total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
+        totals = session.execute(
+            select(
+                func.coalesce(func.sum(DDocuments.montant_ht), 0),
+                func.coalesce(func.sum(DDocuments.montant_tva), 0),
+                func.coalesce(func.sum(DDocuments.montant_ttc), 0),
+            )
+            .join(DDocuments.type_document)
+            .outerjoin(DDocuments.tier)
+            .where(*conditions)
+        ).one()
+        types = list(
+            session.scalars(
+                select(PTypesDocuments.nom_type_document)
+                .where(PTypesDocuments.domaine == "VENTE")
+                .order_by(PTypesDocuments.nom_type_document)
+            ).all()
+        )
+        records = [
             {
                 "id": row.id,
                 "clientCode": row.code_tiers or "",
@@ -475,3 +610,8 @@ class ListeVentesModel(QObject):
             }
             for row in rows
         ]
+        return {
+            "page": PageResult(records, int(total)),
+            "totals": {"ht": float(totals[0]), "vat": float(totals[1]), "ttc": float(totals[2])},
+            "types": types,
+        }

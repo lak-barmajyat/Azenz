@@ -5,6 +5,7 @@ Item {
     anchors.fill: parent
     property var view: null
     property var sourceRows: []
+    property var backend: null
     property string codeRole: "code"
     property string nameRole: "name"
     property string typeRole: "type"
@@ -27,6 +28,13 @@ Item {
             name: view.nameFilter.text.trim().toLowerCase(),
             type: view.showTypeFilter ? String(view.typeFilter.currentValue || "") : ""
         };
+        if (backend) {
+            if (view.showTypeFilter)
+                backend.applyFilters(view.codeFilter.text, view.nameFilter.text,
+                                     String(view.typeFilter.currentValue || ""));
+            else
+                backend.applyFilters(view.codeFilter.text, view.nameFilter.text);
+        }
     }
     function resetFilters() {
         view.codeFilter.text = "";
@@ -69,6 +77,14 @@ Item {
     }
     Connections {
         target: root.view ? root.view.grid : null
+        function onLoadMoreRequested() {
+            if (root.backend)
+                root.backend.loadMore();
+        }
+        function onSortRequested(key, direction) {
+            if (root.backend)
+                root.backend.setSort(key, direction);
+        }
         function onContextMenuRequested(record, x, y) {
             rowMenu.targetRecord = record;
             rowMenu.popup(root.view.grid, x, y);
