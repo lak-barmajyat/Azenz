@@ -12,6 +12,7 @@ from database.models.d_documents import DDocuments
 from database.models.d_reglements import DReglements
 from database.models.d_tiers import DTiers, DTiersTypeTiers
 from database.session import with_session
+from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -179,8 +180,10 @@ class PartnerListModel(QObject):
 
 class PartnerEditorModel(QObject):
     busyChanged = Signal()
+    codeGenerated = Signal(str)
+    codeGenerationFailed = Signal(str)
     validationFailed = Signal(str)
-    partnerSaved = Signal(int)
+    partnerSaved = Signal(int, str)
     saveFailed = Signal(str)
 
     def __init__(
@@ -193,13 +196,24 @@ class PartnerEditorModel(QObject):
         super().__init__(parent)
         self._logger = get_logger(__name__)
         self._tier_type = tier_type
+        self._code_prefix, self._code_width = {
+            DTiersTypeTiers.CLIENT: ("CLI-", 4),
+            DTiersTypeTiers.FOURNISSEUR: ("FRN-", 4),
+        }[tier_type]
         self._user_session = user_session
         self._worker: _Worker | None = None
+        self._operation = ""
         self._closing = False
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
         return self._worker is not None
+
+    @Slot()
+    def generateCode(self) -> None:
+        if self.busy or self._closing:
+            return
+        self._start("code", self._load_code)
 
     @Slot("QVariantMap")
     def savePartner(self, partner: dict[str, Any]) -> None:
@@ -210,7 +224,11 @@ class PartnerEditorModel(QObject):
             self.validationFailed.emit(normalized)
             return
         creator_id = self._user_session.user_id if self._user_session else None
-        self._worker = _Worker(lambda: self._save(normalized, creator_id), self)
+        self._start("save", lambda: self._save(normalized, creator_id))
+
+    def _start(self, operation: str, callback: Callable[[], Any]) -> None:
+        self._operation = operation
+        self._worker = _Worker(callback, self)
         self._worker.finished.connect(self._complete)
         self.busyChanged.emit()
         self._worker.start()
@@ -220,14 +238,21 @@ class PartnerEditorModel(QObject):
         worker = self._worker
         if worker is None:
             return
+        operation = self._operation
         result = worker.result
         self._worker = None
+        self._operation = ""
         self.busyChanged.emit()
         worker.deleteLater()
         if self._closing:
             return
-        if isinstance(result, int):
-            self.partnerSaved.emit(result)
+        if operation == "code":
+            if isinstance(result, str):
+                self.codeGenerated.emit(result)
+            else:
+                self.codeGenerationFailed.emit("service_unavailable")
+        elif isinstance(result, dict):
+            self.partnerSaved.emit(result["id"], result["code"])
         else:
             self.saveFailed.emit(str(result or "service_unavailable"))
 
@@ -242,17 +267,19 @@ class PartnerEditorModel(QObject):
     def _normalize(partner: dict[str, Any]) -> dict[str, Any] | str:
         code = str(partner.get("code") or "").strip()
         name = str(partner.get("name") or "").strip()
-        if not code or not name:
-            return "required_fields"
         try:
             partner_id = int(partner.get("id") or 0)
         except (TypeError, ValueError):
             return "invalid_id"
         if partner_id < 0:
             return "invalid_id"
+        automatic_code = bool(partner.get("automaticCode")) and partner_id == 0
+        if not name or (not code and not automatic_code):
+            return "required_fields"
         return {
             "id": partner_id,
             "code": code,
+            "automaticCode": automatic_code,
             "name": name,
             "commercialName": PartnerEditorModel._optional_text(partner, "commercialName"),
             "phone": PartnerEditorModel._optional_text(partner, "phone"),
@@ -271,7 +298,33 @@ class PartnerEditorModel(QObject):
         value = str(partner.get(key) or "").strip()
         return value or None
 
-    def _save(self, partner: dict[str, Any], creator_id: int | None) -> int | str:
+    def _load_code(self) -> str | None:
+        try:
+            return self._query_next_code()
+        except (SQLAlchemyError, RuntimeError, ValueError):
+            self._logger.exception("Partner code generation failed")
+            return None
+
+    @with_session()
+    def _query_next_code(self, *, session: Session) -> str:
+        return self._next_saved_code(session)
+
+    def _next_saved_code(self, session: Session, *, lock: bool = False) -> str:
+        statement = (
+            select(DTiers.code_tiers)
+            .where(
+                DTiers.type_tiers == self._tier_type,
+                DTiers.code_tiers.like(f"{self._code_prefix}%"),
+            )
+            .order_by(DTiers.id.desc())
+            .limit(1)
+        )
+        if lock:
+            statement = statement.with_for_update()
+        last_code = session.scalar(statement)
+        return next_code(last_code, prefix=self._code_prefix, width=self._code_width)
+
+    def _save(self, partner: dict[str, Any], creator_id: int | None) -> dict[str, Any] | str:
         try:
             return self._save_record(partner, creator_id)
         except IntegrityError:
@@ -287,20 +340,26 @@ class PartnerEditorModel(QObject):
         creator_id: int | None,
         *,
         session: Session,
-    ) -> int | str:
+    ) -> dict[str, Any] | str:
         partner_id = partner["id"]
         record = session.get(DTiers, partner_id) if partner_id else None
         if partner_id and (record is None or record.type_tiers != self._tier_type):
             return "not_found"
         if record is None:
+            code = (
+                self._next_saved_code(session, lock=True)
+                if partner["automaticCode"]
+                else partner["code"]
+            )
             record = DTiers(
-                code_tiers=partner["code"],
+                code_tiers=code,
                 raison_sociale=partner["name"],
                 type_tiers=self._tier_type,
                 cree_par=creator_id,
             )
             session.add(record)
-        record.code_tiers = partner["code"]
+        else:
+            record.code_tiers = partner["code"]
         record.raison_sociale = partner["name"]
         record.nom_commercial = partner["commercialName"]
         record.telephone = partner["phone"]
@@ -313,4 +372,4 @@ class PartnerEditorModel(QObject):
         record.ice = partner["ice"]
         record.commentaire = partner["comment"]
         session.flush()
-        return int(record.id)
+        return {"id": int(record.id), "code": record.code_tiers}

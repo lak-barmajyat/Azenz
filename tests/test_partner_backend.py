@@ -84,12 +84,53 @@ class PartnerBackendTests(unittest.TestCase):
         )
         assert isinstance(partner, dict)
         result = PartnerEditorModel._save_record.__wrapped__(model, partner, 9, session=session)
-        self.assertEqual(result, 42)
+        self.assertEqual(result, {"id": 42, "code": "CL042"})
         saved = session.add.call_args.args[0]
         self.assertEqual(saved.type_tiers, DTiersTypeTiers.CLIENT)
         self.assertEqual(saved.cree_par, 9)
         self.assertEqual(saved.code_tiers, "CL042")
         self.assertEqual(saved.ville, "Casablanca")
+
+    def test_generated_codes_use_the_client_and_supplier_series(self) -> None:
+        client_model = NouveauClientModel()
+        supplier_model = NouveauFournisseurModel()
+        self.addCleanup(client_model.shutdown)
+        self.addCleanup(supplier_model.shutdown)
+        client_session = Mock()
+        client_session.scalar.return_value = "CLI-0040"
+        supplier_session = Mock()
+        supplier_session.scalar.return_value = "FRN-0020"
+        client_code = PartnerEditorModel._query_next_code.__wrapped__(
+            client_model, session=client_session
+        )
+        supplier_code = PartnerEditorModel._query_next_code.__wrapped__(
+            supplier_model, session=supplier_session
+        )
+        self.assertEqual(client_code, "CLI-0041")
+        self.assertEqual(supplier_code, "FRN-0021")
+
+    def test_save_rechecks_an_automatic_code_inside_the_transaction(self) -> None:
+        model = NouveauClientModel()
+        self.addCleanup(model.shutdown)
+        session = Mock()
+        session.get.return_value = None
+        session.scalar.return_value = "CLI-0040"
+
+        def assign_id(record: DTiers) -> None:
+            record.id = 41
+
+        session.add.side_effect = assign_id
+        partner = PartnerEditorModel._normalize(
+            {
+                "code": "CLI-0039",
+                "automaticCode": True,
+                "name": "Nouveau client",
+            }
+        )
+        assert isinstance(partner, dict)
+        result = PartnerEditorModel._save_record.__wrapped__(model, partner, 3, session=session)
+        self.assertEqual(result, {"id": 41, "code": "CLI-0041"})
+        self.assertEqual(session.add.call_args.args[0].code_tiers, "CLI-0041")
 
     def test_save_cannot_edit_a_partner_from_the_other_directory(self) -> None:
         model = NouveauClientModel()

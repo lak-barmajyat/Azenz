@@ -10,9 +10,14 @@ NouveauFournisseurView {
     readonly property var backend: typeof nouveauFournisseurModel !== "undefined" ? nouveauFournisseurModel : null
     // qmllint enable unqualified
     busy: backend ? backend.busy : false
-    Component.onCompleted: behavior.openRecord("new", {})
+    Component.onCompleted: root.openRecord("new", {})
 
-    function openRecord(action, record) { behavior.openRecord(action, record); }
+    function openRecord(action, record) {
+        behavior.openRecord(action, record);
+        codeField.readOnly = action === "new" && Boolean(backend);
+        if (action === "new" && backend)
+            backend.generateCode();
+    }
     function hasUnsavedChanges() { return behavior.hasUnsavedChanges(); }
     function discardUnsavedChanges() { behavior.discardUnsavedChanges(); }
     function markSaved() { behavior.markSaved(); }
@@ -41,8 +46,19 @@ NouveauFournisseurView {
                     ? qsTr("Ce fournisseur n'existe plus.")
                     : qsTr("Impossible d'enregistrer le fournisseur.");
         }
-        function onPartnerSaved(partnerId) {
+        function onCodeGenerated(code) {
+            if (behavior.mode !== "new")
+                return;
             root.formError = "";
+            behavior.applyGeneratedCode(code);
+        }
+        function onCodeGenerationFailed(code) {
+            if (behavior.mode === "new")
+                root.formError = qsTr("Impossible de générer le code fournisseur.");
+        }
+        function onPartnerSaved(partnerId, code) {
+            root.formError = "";
+            behavior.applyGeneratedCode(code);
             behavior.markSaved();
         }
     }
