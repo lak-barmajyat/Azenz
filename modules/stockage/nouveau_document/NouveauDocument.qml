@@ -12,20 +12,20 @@ NouveauDocumentView {
     property int sourceDocumentId: 0
     property bool documentReady: false
     property bool baselinePending: false
-    property string savedDraftState: ""
     property string requestedSearchField: ""
     property string requestedSearchQuery: ""
-    property bool draftResolved: false
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauDocumentModel !== "undefined" ? nouveauDocumentModel : null
     // qmllint enable unqualified
     signal backRequested
+    signal newRequested
     signal saved
     signal documentRequested(string action, var document)
     signal articleSearchRequested(string key, string query)
 
     rows: sourceRows
     busy: backend ? backend.busy : false
+    canSave: backend ? backend.dirty : false
     searchBusy: backend ? backend.busy : false
     documentTypes: backend ? backend.documentTypes : [
         {text: qsTr("Entrée de stock"), value: "ENTREE", movementType: "ENTREE"},
@@ -52,42 +52,21 @@ NouveauDocumentView {
             lines: rows.slice()
         };
     }
-    function draftState() {
-        return JSON.stringify(draft());
-    }
     function captureBaseline() {
-        savedDraftState = draftState();
         baselinePending = false;
+        dirtyBinding.captureBaseline();
     }
     function hasUnsavedChanges() {
-        if (draftResolved)
-            return false;
-        if (documentMode === "duplicate")
-            return true;
-        if (savedDraftState === "")
-            return rows.length > 0 || commentField.text.trim() !== "";
-        return draftState() !== savedDraftState;
+        return backend ? backend.dirty : false;
     }
     function discardUnsavedChanges() {
-        draftResolved = true;
+        dirtyBinding.discardChanges();
     }
     function requestBack() {
-        if (hasUnsavedChanges()) {
-            pendingLeaveAction = "back";
-            discardChanges.open();
-        } else {
-            backRequested();
-        }
+        backRequested();
     }
     function requestNew() {
-        if (hasUnsavedChanges()) {
-            pendingLeaveAction = "new";
-            discardChanges.open();
-        } else {
-            openDocument("new", 0);
-            if (!backend)
-                documentRequested("new", draft());
-        }
+        newRequested();
     }
     function selectedMovementType() {
         var selectedType = typeField.currentIndex >= 0
@@ -162,12 +141,10 @@ NouveauDocumentView {
         }
     }
     function openDocument(action, documentId) {
-        draftResolved = false;
         documentMode = action === "duplicate" ? "duplicate" : action === "edit" ? "edit" : "new";
         sourceDocumentId = documentId || 0;
         documentReady = false;
         baselinePending = true;
-        savedDraftState = "";
         editingDocumentId = documentMode === "edit" ? documentId : 0;
         codeField.text = "";
         typeField.currentIndex = -1;
@@ -176,6 +153,7 @@ NouveauDocumentView {
         nextId = 1;
         articleSearchResults = {field: "", query: "", items: []};
         clearLine();
+        dirtyBinding.captureBaseline();
         if (backend)
             backend.loadLookups();
     }
@@ -205,12 +183,7 @@ NouveauDocumentView {
     }
     Connections {
         target: root.saveButton
-        function onClicked() {
-            if (root.backend && !root.previewMode)
-                root.backend.saveDocument(root.draft(), root.editingDocumentId);
-            else
-                root.documentRequested("validate", root.draft());
-        }
+        function onClicked() { root.requestSave(); }
     }
     Connections { target: root.backButton; function onClicked() { root.requestBack(); } }
     Connections { target: root.newButton; function onClicked() { root.requestNew(); } }
@@ -251,6 +224,13 @@ NouveauDocumentView {
             root.codeField.text = root.backend.documentCode;
             if (root.baselinePending && root.documentMode === "new" && root.backend.documentCode)
                 Qt.callLater(root.captureBaseline);
+            else if (root.baselinePending && root.documentMode === "duplicate"
+                     && root.backend.documentCode)
+                Qt.callLater(function() {
+                    root.backend.captureBaseline({});
+                    root.backend.updateDraft(root.draft());
+                    root.baselinePending = false;
+                });
         }
         function onCodeGenerationFailed() {
             root.formError = qsTr("Impossible de générer le prochain code document.");
@@ -259,7 +239,6 @@ NouveauDocumentView {
             root.editingDocumentId = documentId;
             root.codeField.text = code;
             root.captureBaseline();
-            root.draftResolved = true;
             root.saved();
             root.backRequested();
         }
@@ -288,7 +267,16 @@ NouveauDocumentView {
                 root.backend.generateDocumentCode(root.typeField.currentValue || "");
         }
     }
-    property string pendingLeaveAction: ""
+    function requestSave() {
+        if (busy)
+            return false;
+        if (root.backend && !root.previewMode) {
+            root.backend.saveDocument(root.draft(), root.editingDocumentId);
+            return true;
+        }
+        root.documentRequested("validate", root.draft());
+        return false;
+    }
     ContextMenu {
         id: lineMenu
         ContextMenuItem {
@@ -309,24 +297,9 @@ NouveauDocumentView {
             onTriggered: root.removeLine(lineMenu.targetRecord)
         }
     }
-    AzenzDialog {
-        id: discardChanges
-        objectName: "stockDocumentDiscardChanges"
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Voulez-vous quitter sans enregistrer vos modifications ?")
-        confirmText: qsTr("Quitter sans enregistrer")
-        onAccepted: {
-            root.draftResolved = true;
-            if (root.pendingLeaveAction === "new") {
-                root.openDocument("new", 0);
-                if (!root.backend)
-                    root.documentRequested("new", root.draft());
-            } else {
-                root.backRequested();
-            }
-            root.pendingLeaveAction = "";
-        }
-        onRejected: root.pendingLeaveAction = ""
+    DirtyFormBinding {
+        id: dirtyBinding
+        backend: root.backend
+        collectDraft: root.draft
     }
 }

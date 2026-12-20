@@ -20,6 +20,7 @@ from database.models.d_reglements import (
 from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
+from services.base_model import BaseModel
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -35,7 +36,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class NouveauReglementModel(QObject):
+class NouveauReglementModel(BaseModel):
     busyChanged = Signal()
     optionsChanged = Signal()
     paymentLoaded = Signal(dict, list)
@@ -56,8 +57,15 @@ class NouveauReglementModel(QObject):
         parent: QObject | None = None,
         *,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id="payment",
+            form_title="Règlement",
+            form_page="payments/edit",
+        )
         self._logger = get_logger(__name__)
         self._user_session = user_session or UserSession()
         self._worker: _Worker | None = None
@@ -105,8 +113,10 @@ class NouveauReglementModel(QObject):
             self.paymentLoaded.emit(result["payment"], result["allocations"])
         elif operation == "save":
             if not isinstance(result, dict) or "error" in result:
+                self.reportSaveFailure()
                 self.saveFailed.emit(str(result.get("error", "service_unavailable")))
             else:
+                self.acceptCurrentDraft()
                 self.paymentSaved.emit(int(result["id"]), str(result["code"]))
 
     @Slot(str, int, str)
@@ -119,6 +129,7 @@ class NouveauReglementModel(QObject):
     def savePayment(self, payload: dict[str, Any]) -> None:
         if self.busy or self._closing:
             return
+        self.updateDraft(payload)
         self._start("save", lambda: self._save(payload))
 
     @Slot()

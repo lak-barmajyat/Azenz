@@ -8,6 +8,7 @@ Rectangle {
     id: root
     property string errorMessage: ""
     property bool busy: false
+    property bool canSave: false
     property bool financialLocked: false
     property bool paymentReadOnly: false
     property var tierOptions: []
@@ -162,7 +163,7 @@ Rectangle {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; enabled: !root.busy }
-            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy && !root.paymentReadOnly }
+            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy && !root.paymentReadOnly && root.canSave }
         }
     }
 }

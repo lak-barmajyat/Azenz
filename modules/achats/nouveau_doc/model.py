@@ -25,6 +25,7 @@ from modules.reglements.document_payments import (
     search_available_payments,
     sync_document_payments,
 )
+from services.base_model import BaseModel
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -40,7 +41,7 @@ class _LoadThread(QThread):
         self.result = self._operation()
 
 
-class NouveauDocModel(QObject):
+class NouveauDocModel(BaseModel):
     """Article lookup, draft editing and atomic document/line creation."""
 
     documentCodeChanged = Signal()
@@ -53,7 +54,6 @@ class NouveauDocModel(QObject):
     documentLoadingChanged = Signal()
     documentLoadFailed = Signal(str)
     dataChanged = Signal()
-    hasChangesChanged = Signal()
     validationFailed = Signal(str)
     articleSearchChanged = Signal()
     searchBusyChanged = Signal()
@@ -75,8 +75,15 @@ class NouveauDocModel(QObject):
         *,
         preview: bool = False,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id="purchase-document",
+            form_title="Document d'achat",
+            form_page="purchases/new",
+        )
         self._logger = get_logger(__name__)
         self._preview = preview
         self._user_session = user_session
@@ -109,7 +116,6 @@ class NouveauDocModel(QObject):
         self._editing_document_id: int | None = None
         self._original_state: dict[str, Any] | None = None
         self._header_draft: dict[str, Any] = {}
-        self._has_changes = False
 
     @Property(list, notify=lookupsChanged)
     def suppliers(self) -> list[dict[str, Any]]:
@@ -309,10 +315,6 @@ class NouveauDocModel(QObject):
     def documentLoading(self) -> bool:
         return self._document_worker is not None
 
-    @Property(bool, notify=hasChangesChanged)
-    def hasChanges(self) -> bool:
-        return self._has_changes
-
     @Slot(int, bool)
     def loadDocument(self, document_id: int, duplicate: bool) -> None:
         if document_id <= 0 or self._preview or self._closing or self._document_worker is not None:
@@ -351,7 +353,7 @@ class NouveauDocModel(QObject):
         self._editing_document_id = None if duplicate else int(header["id"])
         self._header_draft = dict(header)
         self._original_state = None if duplicate else self._change_state(header)
-        self._set_has_changes(False)
+        self._set_dirty(duplicate)
         self._requested_type = header["type"]
         if duplicate:
             self._document_code = ""
@@ -726,7 +728,7 @@ class NouveauDocModel(QObject):
         self._editing_document_id = None
         self._original_state = None
         self._header_draft = {}
-        self._set_has_changes(False)
+        self._set_dirty(False)
         self._search_request = ("", "")
         self._search_results = {"field": "", "query": "", "items": []}
         self.articleSearchChanged.emit()
@@ -744,12 +746,6 @@ class NouveauDocModel(QObject):
         self._discount = Decimal(0)
         self._next_id = 1
         self.dataChanged.emit()
-
-    def _set_has_changes(self, changed: bool) -> None:
-        if self._has_changes == changed:
-            return
-        self._has_changes = changed
-        self.hasChangesChanged.emit()
 
     def _change_state(self, header: dict[str, Any]) -> dict[str, Any]:
         supplier = header.get("supplier") or {}
@@ -790,7 +786,7 @@ class NouveauDocModel(QObject):
             changed = self._change_state(self._header_draft) != self._original_state
         except ValueError:
             changed = True
-        self._set_has_changes(changed)
+        self._set_dirty(changed)
 
     def _refresh_payment_allocations(self) -> None:
         available = max(Decimal(0), self._gross_total() - self._discount)
@@ -813,7 +809,7 @@ class NouveauDocModel(QObject):
     def captureDraftBaseline(self, header: dict[str, Any]) -> None:
         self._header_draft = dict(header)
         self._original_state = self._change_state(self._header_draft)
-        self._set_has_changes(False)
+        self._set_dirty(False)
 
     @staticmethod
     def _number(value: Any) -> Decimal:
@@ -1013,6 +1009,7 @@ class NouveauDocModel(QObject):
             return
         if self._preview:
             self.saveFailed.emit("preview_only")
+            self.reportSaveFailure()
             return
         try:
             document_date = date.fromisoformat(header.get("date", ""))
@@ -1026,9 +1023,11 @@ class NouveauDocModel(QObject):
                 raise ValueError("Incomplete document")
         except (ValueError, TypeError):
             self.validationFailed.emit("invalid_document")
+            self.reportSaveFailure()
             return
         if self._discount > self._gross_total():
             self.validationFailed.emit("invalid_discount")
+            self.reportSaveFailure()
             return
         snapshot = deepcopy(
             {
@@ -1050,7 +1049,7 @@ class NouveauDocModel(QObject):
             and self._original_state is not None
             and self._change_state(snapshot) == self._original_state
         ):
-            self._set_has_changes(False)
+            self._set_dirty(False)
             self.documentUnchanged.emit()
             return
         self._save_worker = _LoadThread(lambda: self._save(snapshot), self)
@@ -1071,9 +1070,11 @@ class NouveauDocModel(QObject):
         if self._closing:
             return
         if self._saved and result is not None:
-            self._set_has_changes(False)
+            self._set_dirty(False)
+            self.acceptCurrentDraft()
             self.documentSaved.emit(result["id"], result["code"])
         else:
+            self.reportSaveFailure()
             self.saveFailed.emit(result["error"] if result else "service_unavailable")
 
     def _save(self, snapshot: dict[str, Any]) -> dict[str, Any]:

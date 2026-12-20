@@ -30,9 +30,6 @@ ShellView {
     property int paymentId: 0
     property string paymentCategory: "clients"
     property string paymentEditorReturnPage: "payments"
-    property string pendingModuleReset: ""
-    property string pendingDirectoryNavigation: ""
-    property bool logoutHasUnsavedChanges: false
     property var pageHistory: []
     property var visitedPages: ({})
     property var lastModulePages: ({
@@ -77,6 +74,10 @@ ShellView {
     readonly property var supplierEditor: supplierEditorLoader.item
     readonly property var familyList: familyListLoader.item
     readonly property var familyEditor: familyEditorLoader.item
+    // qmllint disable unqualified
+    readonly property var changesManager: typeof unsavedChangesManager !== "undefined"
+                                          ? unsavedChangesManager : null
+    // qmllint enable unqualified
 
     signal pageRequested(string page)
     signal salesActionRequested(string action, var records)
@@ -334,17 +335,8 @@ ShellView {
     }
 
     function moduleHasUnsavedChanges(module) {
-        if (module === "sales")
-            return editorIsDirty(document);
-        if (module === "purchases")
-            return editorIsDirty(purchaseDocument);
-        if (module === "payments")
-            return editorIsDirty(paymentEditor);
-        if (module === "stock")
-            return editorIsDirty(stockDocument);
-        if (module === "clients" || module === "suppliers" || module === "families")
-            return editorIsDirty(directoryEditor(module));
-        return false;
+        var formId = formIdForModule(module);
+        return formId !== "" && editorIsDirty(editorForForm(formId));
     }
 
     function directoryEditor(module) {
@@ -383,24 +375,15 @@ ShellView {
     function navigateModule(module) {
         if (moduleForPage(currentPage) === module)
             return;
-        if (["clients", "suppliers", "families"].indexOf(moduleForPage(currentPage)) >= 0
-                && moduleHasUnsavedChanges(moduleForPage(currentPage))) {
-            pendingDirectoryNavigation = lastModulePages[module] || module;
-            directoryLeaveWarning.open();
-            return;
-        }
-        showPage(lastModulePages[module] || module);
+        var destination = lastModulePages[module] || module;
+        showPage(destination);
     }
 
     function reinitializeModule(module) {
         if (moduleForPage(currentPage) !== module)
             return;
-        if (moduleHasUnsavedChanges(module)) {
-            pendingModuleReset = module;
-            resetModuleWarning.open();
-        } else {
-            resetModule(module);
-        }
+        var formId = formIdForModule(module);
+        requestGuardedAction("reset:" + module, formId ? [formId] : []);
     }
 
     function openSalesDocument(action, id, returnPage) {
@@ -533,25 +516,99 @@ ShellView {
     }
 
     function hasUnsavedChanges() {
-        return editorIsDirty(document) || editorIsDirty(purchaseDocument)
-                || editorIsDirty(stockDocument)
-                || editorIsDirty(paymentEditor)
-                || editorIsDirty(articleEditor)
-                || editorIsDirty(clientEditor)
-                || editorIsDirty(supplierEditor)
-                || editorIsDirty(familyEditor);
+        return changesManager ? changesManager.hasUnsavedChanges
+                              : editorIsDirty(document) || editorIsDirty(purchaseDocument)
+                                || editorIsDirty(stockDocument) || editorIsDirty(paymentEditor)
+                                || editorIsDirty(articleEditor) || editorIsDirty(clientEditor)
+                                || editorIsDirty(supplierEditor) || editorIsDirty(familyEditor);
     }
 
     function requestQuit() {
-        if (hasUnsavedChanges())
-            closeWarning.open();
-        else
-            quitRequested();
+        requestGuardedAction("exit", []);
     }
 
     function requestLogout() {
-        logoutHasUnsavedChanges = hasUnsavedChanges();
-        logoutConfirmation.open();
+        if (hasUnsavedChanges())
+            requestGuardedAction("logout", []);
+        else
+            logoutConfirmation.open();
+    }
+
+    function formIdForModule(module) {
+        return module === "sales" ? "sales-document"
+             : module === "purchases" ? "purchase-document"
+             : module === "payments" ? "payment"
+             : module === "stock" ? "stock-document"
+             : module === "articles" ? "article"
+             : module === "clients" ? "client"
+             : module === "suppliers" ? "supplier"
+             : module === "families" ? "family" : "";
+    }
+
+    function formIdForPage(page) {
+        return page === "sales/new" ? "sales-document"
+             : page === "purchases/new" ? "purchase-document"
+             : page === "payments/edit" ? "payment"
+             : page === "stock/new" ? "stock-document"
+             : page === "articles/new" ? "article"
+             : page === "clients/new" ? "client"
+             : page === "suppliers/new" ? "supplier"
+             : page === "families/new" ? "family" : "";
+    }
+
+    function editorForForm(formId) {
+        return formId === "sales-document" ? document
+             : formId === "purchase-document" ? purchaseDocument
+             : formId === "payment" ? paymentEditor
+             : formId === "stock-document" ? stockDocument
+             : formId === "article" ? articleEditor
+             : formId === "client" ? clientEditor
+             : formId === "supplier" ? supplierEditor
+             : formId === "family" ? familyEditor : null;
+    }
+
+    function pageForForm(formId) {
+        return formId === "sales-document" ? "sales/new"
+             : formId === "purchase-document" ? "purchases/new"
+             : formId === "payment" ? "payments/edit"
+             : formId === "stock-document" ? "stock/new"
+             : formId === "article" ? "articles/new"
+             : formId === "client" ? "clients/new"
+             : formId === "supplier" ? "suppliers/new"
+             : formId === "family" ? "families/new" : "";
+    }
+
+    function editorTitle(formId) {
+        var forms = changesManager ? changesManager.affectedForms : [];
+        for (var index = 0; index < forms.length; ++index)
+            if (forms[index].id === formId)
+                return forms[index].title;
+        return formId;
+    }
+
+    function requestGuardedAction(action, formIds) {
+        if (changesManager)
+            changesManager.requestAction(action, formIds || []);
+        else
+            continueGuardedAction(action);
+    }
+
+    function continueGuardedAction(action) {
+        if (action === "logout")
+            logoutRequested();
+        else if (action === "exit")
+            quitRequested();
+        else if (action.indexOf("back:") === 0)
+            goBack(action.slice(5));
+        else if (action.indexOf("show:") === 0)
+            showPage(action.slice(5));
+        else if (action.indexOf("reset:") === 0)
+            resetModule(action.slice(6));
+        else if (action === "new-stock") {
+            stockDocument.openDocument("new", 0);
+            if (!stockDocument.backend)
+                stockDocument.documentRequested("new", stockDocument.draft());
+        }
     }
 
     function handleMenuCommand(command) {
@@ -622,7 +679,7 @@ ShellView {
     Connections {
         target: root.document
         ignoreUnknownSignals: true
-        function onBackRequested() { root.goBack("sales"); }
+        function onBackRequested() { root.requestGuardedAction("back:sales", ["sales-document"]); }
         function onSaved() { root.refreshList("sales"); }
         function onValidationRequested() { root.salesDocumentValidationRequested(); }
         function onPaymentRequested(paymentId, category) {
@@ -632,7 +689,7 @@ ShellView {
     Connections {
         target: root.purchaseDocument
         ignoreUnknownSignals: true
-        function onBackRequested() { root.goBack("purchases"); }
+        function onBackRequested() { root.requestGuardedAction("back:purchases", ["purchase-document"]); }
         function onSaved() { root.refreshList("purchases"); }
         function onValidationRequested() { root.purchaseDocumentValidationRequested(); }
         function onPaymentRequested(paymentId, category) {
@@ -655,7 +712,7 @@ ShellView {
     Connections {
         target: root.paymentEditor
         ignoreUnknownSignals: true
-        function onBackRequested() { root.goBack("payments"); }
+        function onBackRequested() { root.requestGuardedAction("back:payments", ["payment"]); }
         function onSaved() {
             root.refreshList("payments");
             if (root.paymentEditorReturnPage === "sales/new" && root.document)
@@ -686,7 +743,8 @@ ShellView {
     Connections {
         target: root.stockDocument
         ignoreUnknownSignals: true
-        function onBackRequested() { root.goBack("stock"); }
+        function onBackRequested() { root.requestGuardedAction("back:stock", ["stock-document"]); }
+        function onNewRequested() { root.requestGuardedAction("new-stock", ["stock-document"]); }
         function onSaved() { root.refreshList("stock"); }
         function onDocumentRequested(action, document) { root.stockDocumentRequested(action, document); }
         function onArticleSearchRequested(key, query) { root.stockArticleSearchRequested(key, query); }
@@ -706,7 +764,7 @@ ShellView {
     Connections {
         target: root.articleEditor
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("articles"); }
+        function onBackRequested() { root.requestGuardedAction("show:articles", ["article"]); }
         function onSaveRequested(article) { root.articleSaveRequested(article); }
         function onFamilyRequested() { root.articleFamilyRequested(); }
         function onSaved() {
@@ -733,7 +791,7 @@ ShellView {
     Connections {
         target: root.clientEditor
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("clients"); }
+        function onBackRequested() { root.requestGuardedAction("show:clients", ["client"]); }
         function onSaveRequested(record) { root.directorySaveRequested("clients", record); }
         function onSaved() {
             if (root.clientList && root.clientList.backend)
@@ -744,7 +802,7 @@ ShellView {
     Connections {
         target: root.supplierEditor
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("suppliers"); }
+        function onBackRequested() { root.requestGuardedAction("show:suppliers", ["supplier"]); }
         function onSaveRequested(record) { root.directorySaveRequested("suppliers", record); }
         function onSaved() {
             if (root.supplierList && root.supplierList.backend)
@@ -755,7 +813,7 @@ ShellView {
     Connections {
         target: root.familyEditor
         ignoreUnknownSignals: true
-        function onBackRequested() { root.showPage("families"); }
+        function onBackRequested() { root.requestGuardedAction("show:families", ["family"]); }
         function onSaveRequested(record) { root.directorySaveRequested("families", record); }
         function onSaved() {
             if (root.familyList && root.familyList.backend)
@@ -819,57 +877,57 @@ ShellView {
     }
 
     AzenzDialog {
-        id: directoryLeaveWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Quitter sans enregistrer les modifications ?")
-        onAccepted: {
-            var editor = root.directoryEditor(root.moduleForPage(root.currentPage));
-            if (editor)
-                editor.discardUnsavedChanges();
-            var page = root.pendingDirectoryNavigation;
-            root.pendingDirectoryNavigation = "";
-            root.showPage(page);
-        }
-        onRejected: root.pendingDirectoryNavigation = ""
-    }
-    AzenzDialog {
-        id: resetModuleWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Revenir à la liste et réinitialiser ce module ?")
-        supportingMessage: qsTr("Les modifications non enregistrées seront perdues.")
-        confirmText: qsTr("Réinitialiser")
-        onAccepted: {
-            var module = root.pendingModuleReset;
-            root.pendingModuleReset = "";
-            root.resetModule(module);
-        }
-        onRejected: root.pendingModuleReset = ""
-    }
-
-    AzenzDialog {
         id: logoutConfirmation
         objectName: "logoutConfirmationDialog"
-        dialogType: root.logoutHasUnsavedChanges ? "warning" : "confirmation"
+        dialogType: "confirmation"
         title: qsTr("Confirmer la déconnexion")
-        message: root.logoutHasUnsavedChanges
-                 ? qsTr("Des modifications non enregistrées seront perdues.")
-                 : qsTr("Voulez-vous vraiment vous déconnecter ?")
-        supportingMessage: root.logoutHasUnsavedChanges
-                           ? qsTr("Confirmez la déconnexion pour abandonner ces modifications et revenir à l’écran de connexion.")
-                           : qsTr("Vous reviendrez à l’écran de connexion.")
+        message: qsTr("Voulez-vous vraiment vous déconnecter ?")
+        supportingMessage: qsTr("Vous reviendrez à l’écran de connexion.")
         confirmText: qsTr("Se déconnecter")
         onAccepted: root.logoutRequested()
     }
 
-    AzenzDialog {
-        id: closeWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Des documents ouverts contiennent des modifications non enregistrées.")
-        supportingMessage: qsTr("Voulez-vous fermer l’application et perdre ces modifications ?")
-        confirmText: qsTr("Fermer sans enregistrer")
-        onAccepted: root.quitRequested()
+    UnsavedChangesDialog {
+        id: unsavedChangesDialog
+        objectName: "unsavedChangesDialog"
+        forms: root.changesManager ? root.changesManager.affectedForms : []
+        onSaveRequested: {
+            saving = true;
+            errorMessage = "";
+            root.changesManager.saveAndContinue();
+        }
+        onDiscardRequested: root.changesManager.discardAndContinue()
+        onFormRequested: function(formId) { root.changesManager.goToForm(formId); }
+        onCancelled: root.changesManager.cancel()
+    }
+    Connections {
+        target: root.changesManager
+        ignoreUnknownSignals: true
+        function onDialogRequested() {
+            unsavedChangesDialog.saving = false;
+            unsavedChangesDialog.errorMessage = "";
+            unsavedChangesDialog.open();
+        }
+        function onActionApproved(action) {
+            unsavedChangesDialog.saving = false;
+            unsavedChangesDialog.close();
+            root.continueGuardedAction(action);
+        }
+        function onSaveRequested(formId) {
+            var editor = root.editorForForm(formId);
+            if (!editor || typeof editor.requestSave !== "function" || !editor.requestSave())
+                root.changesManager.formSaveFailed(formId);
+        }
+        function onSaveSequenceFailed(formId) {
+            unsavedChangesDialog.saving = false;
+            unsavedChangesDialog.errorMessage = qsTr("L’enregistrement de « %1 » a échoué. L’action a été annulée.")
+                                                 .arg(root.editorTitle(formId));
+        }
+        function onFocusRequested(formId) {
+            var page = root.pageForForm(formId);
+            if (page)
+                root.showPage(page);
+            unsavedChangesDialog.close();
+        }
     }
 }

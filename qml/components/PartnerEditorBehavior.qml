@@ -6,7 +6,6 @@ Item {
     property var view: null
     property string mode: "new"
     property var recordId: null
-    property var originalValues: ({})
     signal backRequested
     signal saveRequested(var record)
     signal saved
@@ -29,7 +28,7 @@ Item {
         };
     }
     function hasUnsavedChanges() {
-        return JSON.stringify(collect()) !== JSON.stringify(originalValues);
+        return view.backend ? view.backend.dirty : false;
     }
     function openRecord(action, record) {
         var value = record || {};
@@ -48,37 +47,36 @@ Item {
         view.iceField.text = value.ice || "";
         view.commentField.text = value.comment || "";
         view.formError = "";
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
     }
     function requestBack() {
-        if (hasUnsavedChanges())
-            leaveWarning.open();
-        else
-            backRequested();
+        backRequested();
     }
     function requestSave() {
+        if (view.busy)
+            return false;
         var record = collect();
         if (!record.code || !record.name) {
             view.formError = qsTr("Le code et la raison sociale sont obligatoires.");
-            return;
+            return false;
         }
         view.formError = "";
         record.id = recordId;
         record.mode = mode;
         saveRequested(record);
+        return true;
     }
     function markSaved() {
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
         saved();
     }
     function applyGeneratedCode(code) {
         view.codeField.text = code;
-        var baseline = Object.assign({}, originalValues);
-        baseline.code = code;
-        originalValues = baseline;
+        dirtyBinding.updateBaselineField("code", code);
     }
     function discardUnsavedChanges() {
-        originalValues = collect();
+        if (view.backend)
+            dirtyBinding.discardChanges();
     }
 
     Connections {
@@ -89,14 +87,9 @@ Item {
         target: root.view ? root.view.saveButton : null
         function onClicked() { root.requestSave(); }
     }
-    AzenzDialog {
-        id: leaveWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Quitter sans enregistrer les modifications ?")
-        onAccepted: {
-            root.discardUnsavedChanges();
-            root.backRequested();
-        }
+    DirtyFormBinding {
+        id: dirtyBinding
+        backend: root.view ? root.view.backend : null
+        collectDraft: root.collect
     }
 }

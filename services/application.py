@@ -24,6 +24,7 @@ from modules.ventes.nouveau_doc import NouveauDocModel
 from services.connection_monitor import DatabaseConnectionMonitor
 from services.logger import get_logger
 from services.paths import PROJECT_ROOT, QML_DIR
+from services.unsaved_changes_manager import UnsavedChangesManager
 from services.user_session import UserSession
 
 
@@ -34,13 +35,28 @@ def run_application(argv: list[str]) -> int:
     engine = QQmlApplicationEngine()
     connection_monitor = DatabaseConnectionMonitor(engine)
     user_session = UserSession()
-    document_model = NouveauDocModel(engine, user_session=user_session)
-    purchase_document_model = NouveauDocAchatsModel(engine, user_session=user_session)
-    stock_document_model = NouveauDocumentModel(engine, user_session=user_session)
-    article_editor_model = NouvelArticleModel(engine, user_session=user_session)
-    client_editor_model = NouveauClientModel(engine, user_session=user_session)
-    supplier_editor_model = NouveauFournisseurModel(engine, user_session=user_session)
-    family_editor_model = NouvelleFamilleModel(engine, user_session=user_session)
+    unsaved_changes_manager = UnsavedChangesManager(engine)
+    document_model = NouveauDocModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    purchase_document_model = NouveauDocAchatsModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    stock_document_model = NouveauDocumentModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    article_editor_model = NouvelArticleModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    client_editor_model = NouveauClientModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    supplier_editor_model = NouveauFournisseurModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
+    family_editor_model = NouvelleFamilleModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
     app.aboutToQuit.connect(document_model.shutdown)
     app.aboutToQuit.connect(purchase_document_model.shutdown)
     app.aboutToQuit.connect(stock_document_model.shutdown)
@@ -56,6 +72,7 @@ def run_application(argv: list[str]) -> int:
     engine.rootContext().setContextProperty("nouveauClientModel", client_editor_model)
     engine.rootContext().setContextProperty("nouveauFournisseurModel", supplier_editor_model)
     engine.rootContext().setContextProperty("nouvelleFamilleModel", family_editor_model)
+    engine.rootContext().setContextProperty("unsavedChangesManager", unsaved_changes_manager)
     model = LoginModel(engine, user_session=user_session)
     sales_model = ListeVentesModel(engine)
     purchase_model = ListeAchatsModel(engine)
@@ -65,7 +82,9 @@ def run_application(argv: list[str]) -> int:
     supplier_model = ListeFournisseursModel(engine)
     family_model = ListeFamillesModel(engine)
     payments_model = ListeReglementsModel(engine)
-    payment_editor_model = NouveauReglementModel(engine, user_session=user_session)
+    payment_editor_model = NouveauReglementModel(
+        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
+    )
     engine.addImportPath(str(PROJECT_ROOT))
     engine.addImportPath(str(QML_DIR))
     engine.rootContext().setContextProperty("loginModel", model)

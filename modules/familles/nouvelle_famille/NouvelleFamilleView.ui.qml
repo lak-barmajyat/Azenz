@@ -9,6 +9,7 @@ Rectangle {
     color: Colors.canvas
     property string formError: ""
     property bool busy: false
+    property bool canSave: false
     property alias codeField: code
     property alias nameField: name
     property alias descriptionField: description
@@ -168,7 +169,7 @@ Rectangle {
                     text: qsTr("Enregistrer")
                     iconName: "save"
                     size: "compact"
-                    enabled: !root.busy
+                    enabled: !root.busy && root.canSave
                 }
             }
         }

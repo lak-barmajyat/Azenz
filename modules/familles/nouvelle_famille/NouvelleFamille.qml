@@ -5,7 +5,6 @@ NouvelleFamilleView {
     id: root
     property string mode: "new"
     property var recordId: null
-    property var originalValues: ({})
     signal backRequested
     signal saveRequested(var record)
     signal saved
@@ -13,6 +12,7 @@ NouvelleFamilleView {
     readonly property var backend: typeof nouvelleFamilleModel !== "undefined" ? nouvelleFamilleModel : null
     // qmllint enable unqualified
     busy: backend ? backend.busy : false
+    canSave: backend ? backend.dirty : false
     Component.onCompleted: openRecord("new", {})
 
     function collect() {
@@ -27,7 +27,7 @@ NouvelleFamilleView {
         };
     }
     function hasUnsavedChanges() {
-        return JSON.stringify(collect()) !== JSON.stringify(originalValues);
+        return backend ? backend.dirty : false;
     }
     function openRecord(action, record) {
         var value = record || {};
@@ -45,21 +45,20 @@ NouvelleFamilleView {
         vatField.currentIndex = index >= 0 ? index : 4;
         stockCheck.checked = value.stockTracked === undefined ? true : Boolean(value.stockTracked);
         formError = "";
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
         if (action === "new" && backend)
             backend.generateCode();
     }
     function requestBack() {
-        if (hasUnsavedChanges())
-            leaveWarning.open();
-        else
-            backRequested();
+        backRequested();
     }
     function requestSave() {
+        if (busy)
+            return false;
         var record = collect();
         if (!record.code || !record.name) {
             formError = qsTr("Le code et le nom de famille sont obligatoires.");
-            return;
+            return false;
         }
         formError = "";
         record.id = recordId;
@@ -68,18 +67,20 @@ NouvelleFamilleView {
             backend.saveFamily(record);
         else
             saveRequested(record);
+        return true;
     }
     function markSaved() {
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
         saved();
     }
     function applyGeneratedCode(code) {
         codeField.text = code;
-        var baseline = Object.assign({}, originalValues);
-        baseline.code = code;
-        originalValues = baseline;
+        dirtyBinding.updateBaselineField("code", code);
     }
-    function discardUnsavedChanges() { originalValues = collect(); }
+    function discardUnsavedChanges() {
+        if (backend)
+            dirtyBinding.discardChanges();
+    }
 
     Connections {
         target: root.backend
@@ -120,14 +121,9 @@ NouvelleFamilleView {
         target: root.saveButton
         function onClicked() { root.requestSave(); }
     }
-    AzenzDialog {
-        id: leaveWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Quitter sans enregistrer cette famille ?")
-        onAccepted: {
-            root.discardUnsavedChanges();
-            root.backRequested();
-        }
+    DirtyFormBinding {
+        id: dirtyBinding
+        backend: root.backend
+        collectDraft: root.collect
     }
 }

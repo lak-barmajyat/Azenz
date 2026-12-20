@@ -15,6 +15,7 @@ Rectangle {
     property real imageOffsetY: 0
     property string formError: ""
     property bool busy: false
+    property bool canSave: false
     property alias codeField: code
     property alias designationField: designation
     property alias familyField: family
@@ -418,7 +419,7 @@ Rectangle {
                     text: qsTr("Enregistrer")
                     iconName: "check"
                     size: "compact"
-                    enabled: !root.busy
+                    enabled: !root.busy && root.canSave
                 }
             }
         }

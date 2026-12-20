@@ -22,6 +22,7 @@ Rectangle {
     property var documentTypes: []
     property string formError: ""
     property bool busy: false
+    property bool canSave: false
     property bool searchBusy: false
     property bool canAddLine: false
     property bool canUpdateLine: false
@@ -111,7 +112,7 @@ Rectangle {
             Item { Layout.fillWidth: true }
             AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; size: "compact" }
             AzenzButton { id: create; objectName: "stockNewDocument"; text: qsTr("Nouveau document"); iconName: "add"; variant: "secondary"; size: "compact" }
-            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; size: "compact"; enabled: !root.busy }
+            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; size: "compact"; enabled: !root.busy && root.canSave }
         }
     }
 }

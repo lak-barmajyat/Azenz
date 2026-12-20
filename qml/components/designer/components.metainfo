@@ -1,5 +1,23 @@
 MetaInfo {
     Type {
+        name: "components.DirtyFormBinding"
+        ItemLibraryEntry {
+            name: "DirtyFormBinding"
+            category: "AZENZ / Components"
+            version: "1.0"
+            requiredImport: "components"
+        }
+    }
+    Type {
+        name: "components.UnsavedChangesDialog"
+        ItemLibraryEntry {
+            name: "UnsavedChangesDialog"
+            category: "AZENZ / Components"
+            version: "1.0"
+            requiredImport: "components"
+        }
+    }
+    Type {
         name: "components.ApplicationMenuBar"
         ItemLibraryEntry {
             name: "ApplicationMenuBar"

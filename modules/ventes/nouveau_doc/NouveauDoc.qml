@@ -12,7 +12,6 @@ NouveauDocView {
     property bool initializingDocument: false
     property bool opened: false
     property bool baselinePending: false
-    property bool draftResolved: false
     property bool returnToPaymentEditor: false
     // Installed by the Python launcher before loading the frame.
     // qmllint disable unqualified
@@ -35,7 +34,7 @@ NouveauDocView {
     }
 
     busy: backend ? backend.busy : false
-    canSave: documentMode !== "edit" || (backend ? backend.hasChanges : false)
+    canSave: backend ? backend.dirty : false
     pageTitle: documentMode === "edit" ? qsTr("Modifier le document")
                : documentMode === "duplicate" ? qsTr("Dupliquer le document")
                : qsTr("Nouveau document")
@@ -77,7 +76,6 @@ NouveauDocView {
 
     function openDocument(action, documentId) {
         opened = true;
-        draftResolved = false;
         documentMode = action === "duplicate" ? "duplicate" : action === "edit" ? "edit" : "new";
         sourceDocumentId = documentId || 0;
         loadedHeader = {};
@@ -279,8 +277,8 @@ NouveauDocView {
     }
 
     function saveDocument() {
-        if (!backend)
-            return;
+        if (!backend || backend.busy)
+            return false;
         documentDate.commit();
         errorMessage = "";
         backend.saveDocument({
@@ -289,29 +287,23 @@ NouveauDocView {
             type: documentType.currentValue,
             date: documentDate.hasValue && documentDate.validationState !== "error" ? Qt.formatDate(documentDate.value, "yyyy-MM-dd") : ""
         });
+        return true;
     }
+    function requestSave() { return saveDocument(); }
 
     function hasUnsavedChanges() {
-        if (draftResolved)
-            return false;
         if (backend && !initializingDocument)
             backend.updateDraftState(headerDraft());
-        if (backend && backend.hasChanges)
-            return true;
-        if (documentMode === "duplicate")
-            return true;
-        return false;
+        return backend ? backend.dirty : false;
     }
 
     function discardUnsavedChanges() {
-        draftResolved = true;
+        if (backend)
+            backend.discardChanges();
     }
 
     function requestBack() {
-        if (hasUnsavedChanges())
-            discardChanges.open();
-        else
-            backRequested();
+        backRequested();
     }
 
     Connections {
@@ -382,7 +374,6 @@ NouveauDocView {
         function onDocumentSaved(documentId, code) {
             root.errorMessage = "";
             root.documentCode = code;
-            root.draftResolved = true;
             root.saved();
             saved.message = root.documentMode === "edit"
                     ? qsTr("Les modifications du document %1 ont été enregistrées.").arg(code)
@@ -508,18 +499,6 @@ NouveauDocView {
         target: root.saveButton
         function onClicked() {
             root.saveDocument();
-        }
-    }
-    AzenzDialog {
-        id: discardChanges
-        objectName: "nouveauDocDiscardChanges"
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Voulez-vous quitter sans enregistrer vos modifications ?")
-        confirmText: qsTr("Quitter sans enregistrer")
-        onAccepted: {
-            root.draftResolved = true;
-            root.backRequested();
         }
     }
     AzenzDialog {

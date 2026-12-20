@@ -6,9 +6,6 @@ NouveauReglementView {
     property string editorAction: "new"
     property int paymentId: 0
     property string category: "clients"
-    property bool dirty: false
-    property bool draftResolved: false
-    property string savedDraftState: ""
     property bool loadingFields: false
     property bool financialFieldsLocked: false
     property bool readOnlyPayment: false
@@ -32,16 +29,15 @@ NouveauReglementView {
     signal documentRequested(int documentId, string category)
 
     function hasUnsavedChanges() {
-        refreshDirty();
-        return dirty;
+        return backend ? backend.dirty : false;
     }
 
     function discardUnsavedChanges() {
-        draftResolved = true;
-        dirty = false;
+        dirtyBinding.discardChanges();
     }
 
     busy: backend ? backend.busy : false
+    canSave: backend ? backend.dirty : false
     financialLocked: financialFieldsLocked
     paymentReadOnly: readOnlyPayment
     tierOptions: backend ? backend.tiers : []
@@ -57,9 +53,6 @@ NouveauReglementView {
         editorAction = action;
         paymentId = id;
         category = paymentCategory;
-        draftResolved = false;
-        savedDraftState = "";
-        dirty = false;
         errorMessage = "";
         if (backend)
             backend.openPayment(action, id, paymentCategory);
@@ -75,7 +68,7 @@ NouveauReglementView {
         return model.indexOf(value);
     }
 
-    function draftState() {
+    function dirtyDraft() {
         var normalizedAllocations = allocations.map(function(allocation) {
             return {
                 documentId: Number(allocation.documentId || 0),
@@ -84,7 +77,9 @@ NouveauReglementView {
         }).sort(function(left, right) {
             return left.documentId - right.documentId;
         });
-        return JSON.stringify({
+        return {
+            id: paymentId,
+            automaticCode: editorAction !== "edit",
             code: codeField.text.trim(),
             tierId: Number(tierPicker.currentValue || 0),
             date: dateField.hasValue ? Qt.formatDate(dateField.value, "yyyy-MM-dd") : "",
@@ -94,20 +89,16 @@ NouveauReglementView {
             reference: referenceField.text.trim(),
             description: descriptionField.text.trim(),
             allocations: normalizedAllocations
-        });
+        };
     }
 
     function captureDraftBaseline() {
-        savedDraftState = draftState();
-        draftResolved = false;
-        dirty = false;
+        dirtyBinding.captureBaseline();
     }
 
     function refreshDirty() {
-        if (loadingFields)
-            return;
-        dirty = !draftResolved && savedDraftState !== ""
-                && draftState() !== savedDraftState;
+        if (!loadingFields && backend)
+            backend.updateDraft(dirtyDraft());
     }
 
     function markDirty() {
@@ -208,10 +199,12 @@ NouveauReglementView {
     }
 
     function savePayment() {
+        if (!backend || busy)
+            return false;
         dateField.commit();
         if (tierPicker.currentIndex < 0 || !dateField.hasValue || modePicker.currentIndex < 0 || amountField.text === "") {
             errorMessage = qsTr("Renseignez le tiers, la date, le mode et le montant.");
-            return;
+            return false;
         }
         backend.savePayment({
             id: paymentId,
@@ -226,7 +219,9 @@ NouveauReglementView {
             description: descriptionField.text,
             allocations: allocations
         });
+        return true;
     }
+    function requestSave() { return savePayment(); }
 
     Connections {
         target: root.backend
@@ -303,9 +298,7 @@ NouveauReglementView {
     Connections { target: root.saveButton; function onClicked() { root.savePayment(); } }
     Connections {
         target: root.backButton
-        function onClicked() {
-            if (root.hasUnsavedChanges()) discardDialog.open(); else root.backRequested();
-        }
+        function onClicked() { root.backRequested(); }
     }
     ContextMenu {
         id: allocationMenu
@@ -327,11 +320,9 @@ NouveauReglementView {
             ])
         }
     }
-    AzenzDialog {
-        id: discardDialog
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Abandonner les modifications de ce règlement ?")
-        onAccepted: { root.discardUnsavedChanges(); root.backRequested(); }
+    DirtyFormBinding {
+        id: dirtyBinding
+        backend: root.backend
+        collectDraft: root.dirtyDraft
     }
 }

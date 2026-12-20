@@ -13,6 +13,7 @@ from database.models.d_articles import DArticles, DArticlesTypeArticle
 from database.models.d_familles import DFamilles
 from database.models.p_tvas import PTvas
 from database.session import with_session
+from services.base_model import BaseModel
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -27,7 +28,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class NouvelArticleModel(QObject):
+class NouvelArticleModel(BaseModel):
     familiesChanged = Signal()
     busyChanged = Signal()
     lookupsFailed = Signal(str)
@@ -40,8 +41,15 @@ class NouvelArticleModel(QObject):
         parent: QObject | None = None,
         *,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id="article",
+            form_title="Article",
+            form_page="articles/new",
+        )
         self._logger = get_logger(__name__)
         self._user_session = user_session
         self._families: list[dict[str, Any]] = []
@@ -70,7 +78,9 @@ class NouvelArticleModel(QObject):
         normalized = self._normalize(article)
         if isinstance(normalized, str):
             self.validationFailed.emit(normalized)
+            self.reportSaveFailure()
             return
+        self.updateDraft(article)
         self._start("save", lambda: self._save(normalized))
 
     def _start(self, operation: str, callback: Callable[[], Any]) -> None:
@@ -101,8 +111,10 @@ class NouvelArticleModel(QObject):
                 self.familiesChanged.emit()
             return
         if isinstance(result, int):
+            self.acceptCurrentDraft()
             self.articleSaved.emit(result)
         else:
+            self.reportSaveFailure()
             self.saveFailed.emit(str(result or "service_unavailable"))
 
     @Slot()

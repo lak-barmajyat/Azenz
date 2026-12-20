@@ -12,6 +12,7 @@ Rectangle {
     property string notePlaceholder: ""
     property string formError: ""
     property bool busy: false
+    property bool canSave: false
     property alias codeField: code
     property alias companyField: company
     property alias tradeNameField: tradeName
@@ -245,7 +246,7 @@ Rectangle {
                     text: qsTr("Enregistrer")
                     iconName: "save"
                     size: "compact"
-                    enabled: !root.busy
+                    enabled: !root.busy && root.canSave
                 }
             }
         }

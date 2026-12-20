@@ -1,3 +1,5 @@
+from typing import Any
+
 from PySide6.QtCore import QObject
 
 from database.models.d_tiers import DTiersTypeTiers
@@ -11,5 +13,11 @@ class NouveauClientModel(PartnerEditorModel):
         parent: QObject | None = None,
         *,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(DTiersTypeTiers.CLIENT, parent, user_session=user_session)
+        super().__init__(
+            DTiersTypeTiers.CLIENT,
+            parent,
+            user_session=user_session,
+            unsaved_changes_manager=unsaved_changes_manager,
+        )

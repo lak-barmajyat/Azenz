@@ -12,6 +12,7 @@ from database.models.d_documents import DDocuments
 from database.models.d_reglements import DReglements
 from database.models.d_tiers import DTiers, DTiersTypeTiers
 from database.session import with_session
+from services.base_model import BaseModel
 from services.code_generation import next_code
 from services.list_pagination import ListPagination, PageResult
 from services.logger import get_logger
@@ -243,7 +244,7 @@ class PartnerListModel(QObject):
         return len(existing_ids)
 
 
-class PartnerEditorModel(QObject):
+class PartnerEditorModel(BaseModel):
     busyChanged = Signal()
     codeGenerated = Signal(str)
     codeGenerationFailed = Signal(str)
@@ -257,8 +258,19 @@ class PartnerEditorModel(QObject):
         parent: QObject | None = None,
         *,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        form_id, form_title, form_page = {
+            DTiersTypeTiers.CLIENT: ("client", "Client", "clients/new"),
+            DTiersTypeTiers.FOURNISSEUR: ("supplier", "Fournisseur", "suppliers/new"),
+        }[tier_type]
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id=form_id,
+            form_title=form_title,
+            form_page=form_page,
+        )
         self._logger = get_logger(__name__)
         self._tier_type = tier_type
         self._code_prefix, self._code_width = {
@@ -287,7 +299,9 @@ class PartnerEditorModel(QObject):
         normalized = self._normalize(partner)
         if isinstance(normalized, str):
             self.validationFailed.emit(normalized)
+            self.reportSaveFailure()
             return
+        self.updateDraft(partner)
         creator_id = self._user_session.user_id if self._user_session else None
         self._start("save", lambda: self._save(normalized, creator_id))
 
@@ -317,8 +331,10 @@ class PartnerEditorModel(QObject):
             else:
                 self.codeGenerationFailed.emit("service_unavailable")
         elif isinstance(result, dict):
+            self.acceptCurrentDraft()
             self.partnerSaved.emit(result["id"], result["code"])
         else:
+            self.reportSaveFailure()
             self.saveFailed.emit(str(result or "service_unavailable"))
 
     @Slot()

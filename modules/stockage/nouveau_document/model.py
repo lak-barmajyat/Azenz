@@ -17,6 +17,7 @@ from database.models.d_mouvements_stock import DMouvementsStock
 from database.models.d_stock import DStock
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
+from services.base_model import BaseModel
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -32,7 +33,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class NouveauDocumentModel(QObject):
+class NouveauDocumentModel(BaseModel):
     lookupsChanged = Signal()
     documentCodeChanged = Signal()
     codeGenerationFailed = Signal()
@@ -51,8 +52,15 @@ class NouveauDocumentModel(QObject):
         *,
         preview: bool = False,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id="stock-document",
+            form_title="Document de stock",
+            form_page="stock/new",
+        )
         self._logger = get_logger(__name__)
         self._preview = preview
         self._user_session = user_session
@@ -105,10 +113,13 @@ class NouveauDocumentModel(QObject):
             return
         if self._preview:
             self.saveFailed.emit("preview_only")
+            self.reportSaveFailure()
             return
         if not draft.get("type") or not draft.get("date") or not draft.get("lines"):
             self.validationFailed.emit("invalid_document")
+            self.reportSaveFailure()
             return
+        self.updateDraft(draft)
         snapshot = dict(draft)
         snapshot["lines"] = [dict(line) for line in draft["lines"]]
         snapshot["editingDocumentId"] = editing_document_id if editing_document_id > 0 else None
@@ -182,8 +193,10 @@ class NouveauDocumentModel(QObject):
             elif self._loading_type == self._requested_type:
                 self.codeGenerationFailed.emit()
         elif isinstance(result, dict) and "id" in result:
+            self.acceptCurrentDraft()
             self.documentSaved.emit(result["id"], result["code"])
         else:
+            self.reportSaveFailure()
             self.saveFailed.emit(str((result or {}).get("error", "service_unavailable")))
         self._start_pending_code()
 

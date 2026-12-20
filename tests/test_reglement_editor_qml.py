@@ -9,6 +9,8 @@ from PySide6.QtCore import QMetaObject, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
+from modules.reglements.nouveau_reglement.model import NouveauReglementModel
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,6 +49,9 @@ NouveauReglement {
     def test_dirty_state_requires_a_real_draft_change(self) -> None:
         engine = QQmlEngine()
         engine.addImportPath(str(ROOT / "qml"))
+        model = NouveauReglementModel()
+        self.addCleanup(model.shutdown)
+        engine.rootContext().setContextProperty("nouveauReglementModel", model)
         component = QQmlComponent(engine)
         component.setData(
             b"""
@@ -58,6 +63,9 @@ NouveauReglement {
     property bool actualChangeBecameDirty: false
     property bool revertBecameClean: false
     property bool secondDocumentStayedClean: false
+    property bool cleanDraftDisabledSave: false
+    property bool changedDraftEnabledSave: false
+    property bool revertedDraftDisabledSave: false
 
     function runDirtyScenario() {
         loadingFields = true;
@@ -67,15 +75,18 @@ NouveauReglement {
         amountField.text = "100,00";
         loadingFields = false;
         captureDraftBaseline();
+        cleanDraftDisabledSave = !saveButton.enabled;
 
         dateField.dateEdited(dateField.value);
         noOpStayedClean = !hasUnsavedChanges();
 
         amountField.text = "101,00";
         actualChangeBecameDirty = hasUnsavedChanges();
+        changedDraftEnabledSave = saveButton.enabled;
 
         amountField.text = "100,00";
         revertBecameClean = !hasUnsavedChanges();
+        revertedDraftDisabledSave = !saveButton.enabled;
 
         loadingFields = true;
         codeField.text = "REG-2026-0002";
@@ -100,6 +111,9 @@ NouveauReglement {
         self.assertTrue(editor.property("actualChangeBecameDirty"))
         self.assertTrue(editor.property("revertBecameClean"))
         self.assertTrue(editor.property("secondDocumentStayedClean"))
+        self.assertTrue(editor.property("cleanDraftDisabledSave"))
+        self.assertTrue(editor.property("changedDraftEnabledSave"))
+        self.assertTrue(editor.property("revertedDraftDisabledSave"))
 
 
 if __name__ == "__main__":

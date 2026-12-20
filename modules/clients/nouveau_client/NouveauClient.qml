@@ -10,6 +10,7 @@ NouveauClientView {
     readonly property var backend: typeof nouveauClientModel !== "undefined" ? nouveauClientModel : null
     // qmllint enable unqualified
     busy: backend ? backend.busy : false
+    canSave: backend ? backend.dirty : false
     Component.onCompleted: root.openRecord("new", {})
 
     function openRecord(action, record) {
@@ -21,6 +22,7 @@ NouveauClientView {
     function hasUnsavedChanges() { return behavior.hasUnsavedChanges(); }
     function discardUnsavedChanges() { behavior.discardUnsavedChanges(); }
     function markSaved() { behavior.markSaved(); }
+    function requestSave() { return behavior.requestSave(); }
 
     PartnerEditorBehavior {
         id: behavior

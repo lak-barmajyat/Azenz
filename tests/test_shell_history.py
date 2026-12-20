@@ -10,6 +10,9 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QSignalSpy
 
+from services.base_model import BaseModel
+from services.unsaved_changes_manager import UnsavedChangesManager
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,6 +24,20 @@ class ShellHistoryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.engine = QQmlEngine()
         self.engine.addImportPath(str(ROOT / "qml"))
+        self.manager = UnsavedChangesManager()
+        self.sales_form = BaseModel(
+            unsaved_changes_manager=self.manager,
+            form_id="sales-document",
+            form_title="Document de vente",
+            form_page="sales/new",
+        )
+        self.client_form = BaseModel(
+            unsaved_changes_manager=self.manager,
+            form_id="client",
+            form_title="Client",
+            form_page="clients/new",
+        )
+        self.engine.rootContext().setContextProperty("unsavedChangesManager", self.manager)
         self.component = QQmlComponent(
             self.engine, QUrl.fromLocalFile(str(ROOT / "modules/shell/Shell.qml"))
         )
@@ -75,6 +92,22 @@ class ShellHistoryTests(unittest.TestCase):
         self.invoke("navigateModule", "sales")
         self.assertEqual(self.shell.property("currentPage"), "sales/new")
 
+    def test_module_navigation_keeps_unsaved_form_open_without_prompting(self) -> None:
+        self.sales_form.captureBaseline({"code": "FA-001"})
+        self.sales_form.updateDraft({"code": "FA-002"})
+        dialog_spy = QSignalSpy(self.manager.dialogRequested)
+        self.invoke("showPage", "sales/new", True)
+
+        self.invoke("navigateModule", "purchases")
+        self.app.processEvents()
+
+        self.assertEqual(self.shell.property("currentPage"), "purchases")
+        self.assertTrue(self.sales_form.dirty)
+        self.assertEqual(dialog_spy.count(), 0)
+
+        self.invoke("navigateModule", "sales")
+        self.assertEqual(self.shell.property("currentPage"), "sales/new")
+
         self.invoke("navigateModule", "sales")
         self.assertEqual(self.shell.property("currentPage"), "sales/new")
 
@@ -112,6 +145,34 @@ class ShellHistoryTests(unittest.TestCase):
 
         self.assertEqual(logout_spy.count(), 0)
         self.assertEqual(dialog.property("message"), "Voulez-vous vraiment vous déconnecter ?")
+
+    def test_back_guard_only_includes_affected_form(self) -> None:
+        self.sales_form.captureBaseline({"code": "FA-001"})
+        self.client_form.captureBaseline({"name": "Atlas"})
+        self.sales_form.updateDraft({"code": "FA-002"})
+        self.client_form.updateDraft({"name": "Azenz"})
+
+        self.invoke("requestGuardedAction", "back:sales", ["sales-document"])
+        self.app.processEvents()
+
+        self.assertEqual(
+            [form["id"] for form in self.manager.affectedForms],
+            ["sales-document"],
+        )
+
+    def test_logout_guard_includes_every_dirty_form(self) -> None:
+        self.sales_form.captureBaseline({"code": "FA-001"})
+        self.client_form.captureBaseline({"name": "Atlas"})
+        self.sales_form.updateDraft({"code": "FA-002"})
+        self.client_form.updateDraft({"name": "Azenz"})
+
+        self.invoke("handleMenuCommand", "logout")
+        self.app.processEvents()
+
+        self.assertEqual(
+            {form["id"] for form in self.manager.affectedForms},
+            {"sales-document", "client"},
+        )
 
     def test_file_menu_creation_commands_open_editors(self) -> None:
         commands = [

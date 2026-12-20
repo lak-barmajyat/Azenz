@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from database.models.d_familles import DFamilles, DFamillesTypeFamille
 from database.models.p_tvas import PTvas
 from database.session import with_session
+from services.base_model import BaseModel
 from services.code_generation import next_code
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -34,7 +35,7 @@ class _Worker(QThread):
         self.result = self._operation()
 
 
-class NouvelleFamilleModel(QObject):
+class NouvelleFamilleModel(BaseModel):
     busyChanged = Signal()
     codeGenerated = Signal(str)
     codeGenerationFailed = Signal(str)
@@ -47,8 +48,15 @@ class NouvelleFamilleModel(QObject):
         parent: QObject | None = None,
         *,
         user_session: UserSession | None = None,
+        unsaved_changes_manager: Any = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            unsaved_changes_manager=unsaved_changes_manager,
+            form_id="family",
+            form_title="Famille",
+            form_page="families/new",
+        )
         self._logger = get_logger(__name__)
         self._user_session = user_session
         self._worker: _Worker | None = None
@@ -72,7 +80,9 @@ class NouvelleFamilleModel(QObject):
         normalized = self._normalize(family)
         if isinstance(normalized, str):
             self.validationFailed.emit(normalized)
+            self.reportSaveFailure()
             return
+        self.updateDraft(family)
         creator_id = self._user_session.user_id if self._user_session else None
         self._start("save", lambda: self._save(normalized, creator_id))
 
@@ -102,8 +112,10 @@ class NouvelleFamilleModel(QObject):
             else:
                 self.codeGenerationFailed.emit("service_unavailable")
         elif isinstance(result, dict):
+            self.acceptCurrentDraft()
             self.familySaved.emit(result["id"], result["code"])
         else:
+            self.reportSaveFailure()
             self.saveFailed.emit(str(result or "service_unavailable"))
 
     @Slot()

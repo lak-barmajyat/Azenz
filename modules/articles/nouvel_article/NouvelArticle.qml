@@ -11,7 +11,6 @@ NouvelArticleView {
     property real panStartY: 0
     property real panStartOffsetX: 0
     property real panStartOffsetY: 0
-    property var originalValues: ({})
     signal backRequested
     signal familyRequested
     signal saveRequested(var article)
@@ -23,6 +22,7 @@ NouvelArticleView {
 
     familyOptions: backend ? backend.families : []
     busy: backend ? backend.busy : false
+    canSave: backend ? backend.dirty : false
 
     typeOptions: [
         {text: qsTr("Marchandise"), value: "PRODUIT"},
@@ -38,7 +38,7 @@ NouvelArticleView {
         {text: qsTr("20 %"), value: 20}
     ]
     Component.onCompleted: {
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
         if (backend)
             backend.loadFamilies();
     }
@@ -65,7 +65,7 @@ NouvelArticleView {
         };
     }
     function hasUnsavedChanges() {
-        return JSON.stringify(collect()) !== JSON.stringify(originalValues);
+        return backend ? backend.dirty : false;
     }
     function optionIndex(options, value) {
         return options.findIndex(function(option) { return option.value === value; });
@@ -122,20 +122,19 @@ NouvelArticleView {
         saleTtcField.text = decimalText(record.saleTtc);
         imageSource = record.imageUrl || "";
         formError = "";
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
     }
     function requestBack() {
-        if (hasUnsavedChanges())
-            leaveWarning.open();
-        else
-            backRequested();
+        backRequested();
     }
     function requestSave() {
+        if (busy)
+            return false;
         if (!codeField.text.trim() || !designationField.text.trim()) {
             formError = qsTr("Renseignez le code article et la désignation.");
             codeField.validationState = codeField.text.trim() ? "default" : "error";
             designationField.validationState = designationField.text.trim() ? "default" : "error";
-            return;
+            return false;
         }
         codeField.validationState = "default";
         designationField.validationState = "default";
@@ -144,9 +143,10 @@ NouvelArticleView {
             backend.saveArticle(collect());
         else
             saveRequested(collect());
+        return true;
     }
     function saveCompleted() {
-        originalValues = collect();
+        dirtyBinding.captureBaseline();
         saved();
     }
 
@@ -156,7 +156,7 @@ NouvelArticleView {
             root.familyField.currentIndex = root.optionIndex(
                 root.familyOptions, root.pendingFamilyId
             );
-            root.originalValues = root.collect();
+            dirtyBinding.captureBaseline();
         }
         function onLookupsFailed(code) {
             root.formError = qsTr("Impossible de charger les familles d'articles.");
@@ -241,14 +241,13 @@ NouvelArticleView {
         nameFilters: [qsTr("Images (*.png *.jpg *.jpeg)")]
         onAccepted: root.imageSource = selectedFile.toString()
     }
-    AzenzDialog {
-        id: leaveWarning
-        dialogType: "warning"
-        title: qsTr("Modifications non enregistrées")
-        message: qsTr("Quitter sans enregistrer cet article ?")
-        onAccepted: {
-            root.originalValues = root.collect();
-            root.backRequested();
-        }
+    function discardUnsavedChanges() {
+        if (backend)
+            dirtyBinding.discardChanges();
+    }
+    DirtyFormBinding {
+        id: dirtyBinding
+        backend: root.backend
+        collectDraft: root.collect
     }
 }

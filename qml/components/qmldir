@@ -17,6 +17,7 @@ DataGridHeaderCell 1.0 DataGridHeaderCell.qml
 DataGridRow 1.0 DataGridRow.qml
 DataGridSelectionCell 1.0 DataGridSelectionCell.qml
 DocumentTypeBadge 1.0 DocumentTypeBadge.qml
+DirtyFormBinding 1.0 DirtyFormBinding.qml
 DropdownMenu 1.0 DropdownMenu.qml
 DropdownMenuItem 1.0 DropdownMenuItem.qml
 EmptyState 1.0 EmptyState.qml
@@ -48,4 +49,5 @@ ToastHost 1.0 ToastHost.qml
 ToolbarGroup 1.0 ToolbarGroup.qml
 ToolbarSeparator 1.0 ToolbarSeparator.qml
 ToolbarUtilityButton 1.0 ToolbarUtilityButton.qml
+UnsavedChangesDialog 1.0 UnsavedChangesDialog.qml
 WindowTitleBar 1.0 WindowTitleBar.qml
