@@ -21,6 +21,7 @@ ListeFamillesView {
     }
 
     function resetFilters() { behavior.resetFilters(); }
+    function refreshList() { dispatchAction("refresh", []); }
     function dispatchAction(action, records) {
         if (backend && action === "refresh")
             backend.refresh();

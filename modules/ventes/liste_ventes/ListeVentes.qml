@@ -162,6 +162,7 @@ ListeVentesView {
         updatingFilters = false;
         applyFilters();
     }
+    function refreshList() { requestAction("refresh"); }
     function requestAction(action, target) {
         if (backend && backend.busy)
             return;
@@ -286,7 +287,7 @@ ListeVentesView {
     Connections {
         target: root.refreshButton
         function onClicked() {
-            root.requestAction("refresh");
+            root.refreshList();
         }
     }
     Connections {

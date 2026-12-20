@@ -382,6 +382,10 @@ ShellView {
     function reinitializeModule(module) {
         if (moduleForPage(currentPage) !== module)
             return;
+        if (currentPage === module) {
+            refreshList(module);
+            return;
+        }
         var formId = formIdForModule(module);
         requestGuardedAction("reset:" + module, formId ? [formId] : []);
     }
@@ -504,9 +508,13 @@ ShellView {
                  : page === "purchases" ? purchases
                  : page === "payments" ? payments
                  : page === "stock" ? stock
+                 : page === "articles" ? articleList
                  : page === "clients" ? clientList
-                 : page === "suppliers" ? supplierList : null;
-        if (list && list.backend && !root.previewMode)
+                 : page === "suppliers" ? supplierList
+                 : page === "families" ? familyList : null;
+        if (list && typeof list.refreshList === "function")
+            list.refreshList();
+        else if (list && list.backend && !root.previewMode)
             list.backend.refresh();
     }
 

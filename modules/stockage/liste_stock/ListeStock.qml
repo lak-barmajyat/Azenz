@@ -69,6 +69,7 @@ ListeStockView {
         toDate.hasValue = false;
         applyFilters();
     }
+    function refreshList() { requestAction("refresh"); }
     function requestAction(action, target) {
         if (busy)
             return;
@@ -141,7 +142,7 @@ ListeStockView {
     Connections { target: root.duplicateButton; function onClicked() { root.requestAction("duplicate"); } }
     Connections { target: root.printButton; function onClicked() { root.requestAction("print"); } }
     Connections { target: root.exportButton; function onClicked() { root.requestAction("export"); } }
-    Connections { target: root.refreshButton; function onClicked() { root.requestAction("refresh"); } }
+    Connections { target: root.refreshButton; function onClicked() { root.refreshList(); } }
     Connections { target: root.applyButton; function onClicked() { root.applyFilters(); } }
     Connections { target: root.codeFilter; function onTextChanged() { root.applyFilters(); } }
     Connections { target: root.typeFilter; function onCurrentIndexChanged() { root.applyFilters(); } }

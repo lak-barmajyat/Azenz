@@ -120,6 +120,20 @@ class ShellHistoryTests(unittest.TestCase):
         self.assertEqual(self.shell.property("lastModulePages").toVariant()["sales"], "sales")
         self.assertNotIn("sales/new", self.shell.property("pageHistory").toVariant())
 
+    def test_active_list_reinitialize_uses_the_list_refresh_action(self) -> None:
+        self.shell.setProperty("previewMode", True)
+        self.invoke("showPage", "sales", True)
+        self.app.processEvents()
+        refresh_spy = QSignalSpy(self.shell.salesActionRequested)
+
+        self.invoke("reinitializeModule", "sales")
+        self.app.processEvents()
+
+        self.assertEqual(self.shell.property("currentPage"), "sales")
+        self.assertEqual(refresh_spy.count(), 1)
+        self.assertEqual(refresh_spy.at(0)[0], "refresh")
+        self.assertEqual(refresh_spy.at(0)[1].toVariant(), [])
+
     def test_inactive_module_reinitialize_does_not_switch_or_reset(self) -> None:
         self.invoke("showPage", "sales", True)
         self.invoke("showPage", "sales/new", True)

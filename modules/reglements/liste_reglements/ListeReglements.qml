@@ -48,6 +48,11 @@ ListeReglementsView {
         applyFilters();
     }
 
+    function refreshList() {
+        if (backend)
+            backend.refresh();
+    }
+
     function selectedRows() {
         return rows.filter(function(row) { return grid.selectedIds.indexOf(row.id) >= 0; });
     }
@@ -132,7 +137,7 @@ ListeReglementsView {
     Connections { target: root.duplicateButton; function onClicked() { root.requestAction("duplicate"); } }
     Connections { target: root.printButton; function onClicked() { root.requestAction("print"); } }
     Connections { target: root.exportButton; function onClicked() { root.requestAction("export", root.rows); } }
-    Connections { target: root.refreshButton; function onClicked() { if (root.backend) root.backend.refresh(); } }
+    Connections { target: root.refreshButton; function onClicked() { root.refreshList(); } }
     Connections {
         target: root.grid
         function onLoadMoreRequested() { if (root.backend) root.backend.loadMore(); }
