@@ -2,6 +2,18 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    // Compensate for asymmetric internal padding while keeping the common 24px viewBox.
+    readonly property var offsets: ({
+            "check": [0, 1],
+            "search": [-0.5, -0.5],
+            "filter": [0, -1],
+            "copy": [0.5, 0],
+            "lock": [0, 0.5],
+            "folder": [0, -1],
+            "cart": [0, -0.5],
+            "truck": [0, -0.75],
+            "users": [0, -1]
+        })
     readonly property var paths: ({
             "add": '<path d="M12 5v14M5 12h14"/>',
             "close": '<path d="m6 6 12 12M18 6 6 18"/>',

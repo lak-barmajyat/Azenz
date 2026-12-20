@@ -43,28 +43,37 @@ C.Button {
             visible: root.visualFocus
         }
     }
-    contentItem: RowLayout {
-        spacing: root.spacing
-        Icon {
-            visible: root.iconName !== "" && !root.loading
-            name: root.iconName || "info"
-            color: !root.enabled ? Colors.disabledText : root.solid ? "white" : root.variant === "danger" ? Colors.danger : Colors.navy
-            Layout.preferredWidth: 16
-            Layout.preferredHeight: 16
-        }
-        C.BusyIndicator {
-            visible: root.loading
-            running: visible
-            Layout.preferredWidth: 18
-            Layout.preferredHeight: 18
-        }
-        Label {
-            visible: root.text !== "" && root.variant !== "icon"
-            text: root.text
-            font: root.font
-            color: !root.enabled ? Colors.disabledText : root.solid ? "white" : root.variant === "danger" ? Colors.danger : Colors.navy
-            horizontalAlignment: Text.AlignHCenter
-            Layout.fillWidth: true
+    contentItem: Item {
+        implicitWidth: buttonContent.implicitWidth
+        implicitHeight: buttonContent.implicitHeight
+        RowLayout {
+            id: buttonContent
+            anchors.centerIn: parent
+            spacing: root.spacing
+            Icon {
+                visible: root.iconName !== "" && !root.loading
+                name: root.iconName || "info"
+                color: !root.enabled ? Colors.disabledText : root.solid ? "white" : root.variant === "danger" ? Colors.danger : Colors.navy
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+                Layout.alignment: Qt.AlignCenter
+            }
+            C.BusyIndicator {
+                visible: root.loading
+                running: visible
+                Layout.preferredWidth: 18
+                Layout.preferredHeight: 18
+                Layout.alignment: Qt.AlignCenter
+            }
+            Label {
+                visible: root.text !== "" && root.variant !== "icon"
+                text: root.text
+                font: root.font
+                color: !root.enabled ? Colors.disabledText : root.solid ? "white" : root.variant === "danger" ? Colors.danger : Colors.navy
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                Layout.alignment: Qt.AlignCenter
+            }
         }
     }
     AzenzToolTip {

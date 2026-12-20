@@ -241,6 +241,7 @@ Rectangle {
                         width: 130
                         contentItem: RowLayout {
                             spacing: 7
+                            Item { Layout.fillWidth: true }
                             Icon {
                                 name: "list_bulleted"
                                 color: linesTab.checked ? Colors.accent : Colors.textSecondary
@@ -265,6 +266,7 @@ Rectangle {
                                     font.pixelSize: 10
                                 }
                             }
+                            Item { Layout.fillWidth: true }
                         }
                         background: Rectangle {
                             color: linesTab.checked ? Colors.surface : "transparent"
@@ -283,6 +285,7 @@ Rectangle {
                         width: 145
                         contentItem: RowLayout {
                             spacing: 7
+                            Item { Layout.fillWidth: true }
                             Icon {
                                 name: "payments"
                                 color: paymentsButton.checked ? Colors.accent : Colors.textSecondary
@@ -307,6 +310,7 @@ Rectangle {
                                     font.pixelSize: 10
                                 }
                             }
+                            Item { Layout.fillWidth: true }
                         }
                         background: Rectangle {
                             color: paymentsButton.checked ? Colors.surface : "transparent"

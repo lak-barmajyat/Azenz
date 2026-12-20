@@ -44,7 +44,7 @@ C.AbstractButton {
     }
     contentItem: Item {
         Icon {
-            x: 12
+            x: (40 - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             name: root.iconName
             color: root.enabled ? "white" : "#66788A"

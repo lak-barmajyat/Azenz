@@ -88,9 +88,11 @@ Rectangle {
                 width: 132
                 contentItem: RowLayout {
                     spacing: 7
+                    Item { Layout.fillWidth: true }
                     Icon { name: "users"; color: clientsTab.checked ? Colors.accent : Colors.textSecondary; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
                     Label { text: qsTr("Clients"); color: clientsTab.checked ? Colors.navy : Colors.textSecondary; font.weight: clientsTab.checked ? Font.DemiBold : Font.Normal; font.pixelSize: 13 }
                     Badge { text: root.clientCount; variant: "neutral"; Layout.preferredHeight: 17 }
+                    Item { Layout.fillWidth: true }
                 }
                 background: Rectangle {
                     color: clientsTab.checked ? Colors.surface : "transparent"
@@ -102,9 +104,11 @@ Rectangle {
                 width: 168
                 contentItem: RowLayout {
                     spacing: 7
+                    Item { Layout.fillWidth: true }
                     Icon { name: "truck"; color: suppliersTab.checked ? Colors.accent : Colors.textSecondary; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
                     Label { text: qsTr("Fournisseurs"); color: suppliersTab.checked ? Colors.navy : Colors.textSecondary; font.weight: suppliersTab.checked ? Font.DemiBold : Font.Normal; font.pixelSize: 13 }
                     Badge { text: root.supplierCount; variant: "neutral"; Layout.preferredHeight: 17 }
+                    Item { Layout.fillWidth: true }
                 }
                 background: Rectangle {
                     color: suppliersTab.checked ? Colors.surface : "transparent"
