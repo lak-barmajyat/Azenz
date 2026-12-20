@@ -530,6 +530,20 @@ class ListeVentesModel(QObject):
             self._logger.exception("Sales list query failed")
             return None
 
+    @staticmethod
+    def _serialize_row(row: Any) -> dict[str, Any]:
+        return {
+            "id": row.id,
+            "clientCode": row.code_tiers or "",
+            "client": row.raison_sociale or "",
+            "documentCode": row.code_document,
+            "documentType": row.nom_type_document,
+            "date": row.date_document.date().isoformat(),
+            "ht": float(row.montant_ht or 0),
+            "vat": float(row.montant_tva or 0),
+            "ttc": float(row.montant_ttc or 0),
+        }
+
     @with_session()
     def _load_records(self, offset: int = 0, *, session: Session) -> dict[str, Any]:
         # Select all displayed fields together; no lazy queries or ORM objects cross threads.
@@ -596,20 +610,7 @@ class ListeVentesModel(QObject):
                 .order_by(PTypesDocuments.nom_type_document)
             ).all()
         )
-        records = [
-            {
-                "id": row.id,
-                "clientCode": row.code_tiers or "",
-                "client": row.raison_sociale or "",
-                "documentCode": row.code_document,
-                "documentType": row.nom_type_document,
-                "date": row.date_document.date().isoformat(),
-                "ht": row.montant_ht,
-                "vat": row.montant_tva,
-                "ttc": row.montant_ttc,
-            }
-            for row in rows
-        ]
+        records = [self._serialize_row(row) for row in rows]
         return {
             "page": PageResult(records, int(total)),
             "totals": {"ht": float(totals[0]), "vat": float(totals[1]), "ttc": float(totals[2])},
