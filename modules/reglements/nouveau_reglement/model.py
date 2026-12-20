@@ -21,7 +21,7 @@ from database.models.d_tiers import DTiers
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from services.base_model import BaseModel
-from services.code_generation import next_code
+from services.code_generation import next_available_code
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -42,6 +42,8 @@ class NouveauReglementModel(BaseModel):
     paymentLoaded = Signal(dict, list)
     loadFailed = Signal(str)
     paymentSaved = Signal(int, str)
+    codeGenerated = Signal(str)
+    codeGenerationFailed = Signal(str)
     saveFailed = Signal(str)
 
     _MODE_VALUES = {
@@ -118,6 +120,11 @@ class NouveauReglementModel(BaseModel):
             else:
                 self.acceptCurrentDraft()
                 self.paymentSaved.emit(int(result["id"]), str(result["code"]))
+        elif operation == "code":
+            if isinstance(result, str):
+                self.codeGenerated.emit(result)
+            else:
+                self.codeGenerationFailed.emit("service_unavailable")
 
     @Slot(str, int, str)
     def openPayment(self, action: str, payment_id: int, category: str) -> None:
@@ -131,6 +138,39 @@ class NouveauReglementModel(BaseModel):
             return
         self.updateDraft(payload)
         self._start("save", lambda: self._save(payload))
+
+    @Slot(str)
+    def generateCode(self, payment_date: str) -> None:
+        if self.busy or self._closing:
+            return
+        try:
+            year = date.fromisoformat(payment_date).year
+        except ValueError:
+            year = date.today().year
+        self._start("code", lambda: self._load_code(year))
+
+    def _load_code(self, year: int) -> str | None:
+        try:
+            return self._query_next_code(year)
+        except (SQLAlchemyError, RuntimeError):
+            self._logger.exception("Payment code generation failed")
+            return None
+
+    @with_session()
+    def _query_next_code(self, year: int, *, session: Session) -> str:
+        return self._next_payment_code(session, year)
+
+    @staticmethod
+    def _next_payment_code(session: Session, year: int, *, lock: bool = False) -> str:
+        prefix = f"REG-{year}-"
+        statement = (
+            select(DReglements.code_reglement)
+            .where(DReglements.code_reglement.like(f"{prefix}%"))
+            .order_by(DReglements.id.desc())
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return next_available_code(session.scalars(statement), prefix=prefix, width=4)
 
     @Slot()
     def shutdown(self) -> None:
@@ -208,10 +248,7 @@ class NouveauReglementModel(BaseModel):
         active_amounts = self._active_document_allocations(
             session, [document.id for document in documents]
         )
-        last_code = session.scalar(
-            select(DReglements.code_reglement).order_by(DReglements.id.desc()).limit(1)
-        )
-        generated_code = next_code(last_code, prefix=f"REG-{date.today().year}-", width=4)
+        generated_code = self._next_payment_code(session, date.today().year)
         duplicate = action == "duplicate"
         raw_status = (
             str(getattr(payment.statut_reglement, "value", payment.statut_reglement))
@@ -410,14 +447,8 @@ class NouveauReglementModel(BaseModel):
             document.montant_restant = document.montant_net_ttc - document.montant_paye
 
         if payment is None:
-            last_code = session.scalar(
-                select(DReglements.code_reglement)
-                .order_by(DReglements.id.desc())
-                .limit(1)
-                .with_for_update()
-            )
             code = (
-                next_code(last_code, prefix=f"REG-{payment_date.year}-", width=4)
+                self._next_payment_code(session, payment_date.year, lock=True)
                 if payload.get("automaticCode", True)
                 else str(payload.get("code", "")).strip()
             )
@@ -425,6 +456,19 @@ class NouveauReglementModel(BaseModel):
                 raise ValueError("invalid_code")
             payment = DReglements(code_reglement=code)
             session.add(payment)
+        else:
+            code = str(payload.get("code", "")).strip()
+            if not code:
+                raise ValueError("invalid_code")
+            payment.code_reglement = code
+        duplicate_code = session.scalar(
+            select(DReglements.id).where(
+                DReglements.code_reglement == payment.code_reglement,
+                DReglements.id != (payment.id or 0),
+            )
+        )
+        if duplicate_code is not None:
+            raise ValueError("duplicate_code")
         payment.tier_id = tier_id
         payment.utilisateur_id = self._user_session.user_id
         payment.cree_par = payment.cree_par or self._user_session.user_id

@@ -14,7 +14,7 @@ from database.models.d_reglements import (
     DReglementsSensReglement,
     DReglementsStatutReglement,
 )
-from services.code_generation import next_code
+from services.code_generation import next_available_code
 
 MODE_VALUES = {
     "Virement Bancaire": "VIREMENT",
@@ -29,13 +29,12 @@ MODE_LABELS = {value: label for label, value in MODE_VALUES.items()}
 def next_payment_reference(session: Session, payment_date: date | None = None) -> str:
     effective_date = payment_date or date.today()
     prefix = f"REG-{effective_date.year}-"
-    last_code = session.scalar(
+    saved_codes = session.scalars(
         select(DReglements.code_reglement)
         .where(DReglements.code_reglement.like(f"{prefix}%"))
         .order_by(DReglements.id.desc())
-        .limit(1)
     )
-    return next_code(last_code, prefix=prefix, width=4)
+    return next_available_code(saved_codes, prefix=prefix, width=4)
 
 
 def search_available_payments(
@@ -223,11 +222,10 @@ def sync_document_payments(
         allocated += requested
         available -= requested
 
-    last_code = session.scalar(
-        select(DReglements.code_reglement)
-        .order_by(DReglements.id.desc())
-        .limit(1)
-        .with_for_update()
+    used_codes = list(
+        session.scalars(
+            select(DReglements.code_reglement).order_by(DReglements.id.desc()).with_for_update()
+        )
     )
     for row in new_payments:
         try:
@@ -247,11 +245,12 @@ def sync_document_payments(
                 .with_for_update()
             ):
                 raise ValueError("duplicate_payment_code")
-            last_code = requested_code
+            code = requested_code
         else:
-            last_code = next_code(last_code, prefix=f"REG-{payment_date.year}-", width=4)
+            code = next_available_code(used_codes, prefix=f"REG-{payment_date.year}-", width=4)
+        used_codes.insert(0, code)
         payment = DReglements(
-            code_reglement=last_code,
+            code_reglement=code,
             tier_id=document.tier_id,
             date_reglement=datetime.combine(payment_date, time()),
             sens_reglement=direction,

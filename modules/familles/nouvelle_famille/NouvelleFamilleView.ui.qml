@@ -62,6 +62,8 @@ Rectangle {
                             required: true
                             placeholderText: qsTr("Généré automatiquement")
                             Layout.preferredWidth: 240
+                            trailingIcon: "refresh"
+                            trailingToolTip: qsTr("Régénérer le code")
                         }
                         InputField {
                             id: name

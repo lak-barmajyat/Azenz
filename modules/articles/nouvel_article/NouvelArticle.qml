@@ -7,6 +7,7 @@ NouvelArticleView {
     property string mode: "new"
     property int articleId: 0
     property int pendingFamilyId: 0
+    property string generatedCode: ""
     property real panStartX: 0
     property real panStartY: 0
     property real panStartOffsetX: 0
@@ -51,6 +52,7 @@ NouvelArticleView {
         return {
             id: articleId,
             code: codeField.text.trim(),
+            automaticCode: mode === "new" && codeField.text.trim() === generatedCode,
             designation: designationField.text.trim(),
             familyId: familyField.currentValue,
             type: typeField.currentValue,
@@ -109,6 +111,7 @@ NouvelArticleView {
         mode = action;
         articleId = record.id || 0;
         pendingFamilyId = Number(record.familyId || 0);
+        generatedCode = "";
         codeField.text = record.code || "";
         designationField.text = record.designation || "";
         familyField.currentIndex = optionIndex(familyOptions, pendingFamilyId);
@@ -153,10 +156,22 @@ NouvelArticleView {
     Connections {
         target: root.backend
         function onFamiliesChanged() {
-            root.familyField.currentIndex = root.optionIndex(
-                root.familyOptions, root.pendingFamilyId
-            );
+            var requestedIndex = root.optionIndex(root.familyOptions, root.pendingFamilyId);
+            root.familyField.currentIndex = requestedIndex >= 0 ? requestedIndex : 0;
             dirtyBinding.captureBaseline();
+            if (root.mode === "new" && root.familyField.currentValue)
+                root.backend.generateCode(Number(root.familyField.currentValue));
+        }
+        function onCodeGenerated(code, familyId) {
+            if (Number(root.familyField.currentValue) !== familyId)
+                return;
+            root.generatedCode = code;
+            root.codeField.text = code;
+            if (root.mode === "new")
+                dirtyBinding.updateBaselineField("code", code);
+        }
+        function onCodeGenerationFailed(code) {
+            root.formError = qsTr("Impossible de générer le code article.");
         }
         function onLookupsFailed(code) {
             root.formError = qsTr("Impossible de charger les familles d'articles.");
@@ -172,12 +187,28 @@ NouvelArticleView {
                     : code === "not_found" ? qsTr("L'article à modifier n'existe plus.")
                     : qsTr("Impossible d'enregistrer l'article.");
         }
-        function onArticleSaved(articleId) {
+        function onArticleSaved(articleId, code) {
             root.articleId = articleId;
+            root.generatedCode = code;
+            root.codeField.text = code;
             root.saveCompleted();
         }
     }
 
+    Connections {
+        target: root.codeField
+        function onTrailingClicked() {
+            if (root.backend && root.familyField.currentValue)
+                root.backend.generateCode(Number(root.familyField.currentValue));
+        }
+    }
+    Connections {
+        target: root.familyField
+        function onActivated() {
+            if (root.backend && root.familyField.currentValue)
+                root.backend.generateCode(Number(root.familyField.currentValue));
+        }
+    }
     Connections {
         target: root.backButton
         function onClicked() { root.requestBack(); }

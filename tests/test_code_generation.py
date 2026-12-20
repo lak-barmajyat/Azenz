@@ -1,6 +1,6 @@
 import unittest
 
-from services.code_generation import next_code
+from services.code_generation import next_available_code, next_code
 
 
 class CodeGenerationTests(unittest.TestCase):
@@ -30,6 +30,28 @@ class CodeGenerationTests(unittest.TestCase):
         for saved in ("", "FA", "FA005-draft"):
             with self.subTest(saved=saved), self.assertRaises(ValueError):
                 next_code(saved, prefix="FA")
+
+    def test_next_available_code_uses_only_the_requested_series(self) -> None:
+        self.assertEqual(
+            next_available_code(
+                ["ART-0003", "OTHER-0099", "ART-DRAFT", "ART-0001"],
+                prefix="ART-",
+                width=4,
+            ),
+            "ART-0004",
+        )
+
+    def test_next_available_code_skips_an_already_used_candidate(self) -> None:
+        self.assertEqual(
+            next_available_code(["CLI-0002", "CLI-0001"], prefix="CLI-", width=4),
+            "CLI-0003",
+        )
+
+    def test_next_available_code_preserves_an_existing_extended_format(self) -> None:
+        self.assertEqual(
+            next_available_code(["FA-2026-0040", "FA005"], prefix="FA"),
+            "FA-2026-0041",
+        )
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from database.models.d_stock import DStock
 from database.models.p_types_documents import PTypesDocuments
 from database.session import with_session
 from services.base_model import BaseModel
-from services.code_generation import next_code
+from services.code_generation import next_available_code
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -223,13 +223,12 @@ class NouveauDocumentModel(BaseModel):
 
     @with_session()
     def _query_code(self, document_type: dict[str, Any], *, session: Session) -> str:
-        last_code = session.scalar(
+        saved_codes = session.scalars(
             select(DDocuments.code_document)
             .where(DDocuments.type_document_id == document_type["id"])
             .order_by(DDocuments.id.desc())
-            .limit(1)
         )
-        return next_code(last_code, prefix=str(document_type["value"]))
+        return next_available_code(saved_codes, prefix=str(document_type["value"]))
 
     @with_session()
     def _query_types(self, *, session: Session) -> list[dict[str, Any]]:
@@ -408,14 +407,13 @@ class NouveauDocumentModel(BaseModel):
             base[movement.article_id] -= delta
         code = str(draft.get("code") or "").strip()
         if draft.get("automaticCode") or not code:
-            last_code = session.scalar(
+            saved_codes = session.scalars(
                 select(DDocuments.code_document)
                 .where(DDocuments.type_document_id == document_type.id)
                 .order_by(DDocuments.id.desc())
-                .limit(1)
                 .with_for_update()
             )
-            code = next_code(last_code, prefix=document_type.code_type_document)
+            code = next_available_code(saved_codes, prefix=document_type.code_type_document)
         duplicate = session.scalar(
             select(DDocuments.id).where(
                 DDocuments.type_document_id == document_type.id,

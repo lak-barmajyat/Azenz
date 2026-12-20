@@ -26,7 +26,7 @@ from modules.reglements.document_payments import (
     sync_document_payments,
 )
 from services.base_model import BaseModel
-from services.code_generation import next_code
+from services.code_generation import next_available_code, next_code
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -242,13 +242,12 @@ class NouveauDocModel(BaseModel):
     @with_session()
     def _query_code(self, document_type: dict[str, Any], *, session: Session) -> str:
         # Latest saved document of this type, regardless of year or soft deletion.
-        last_code = session.scalar(
+        saved_codes = session.scalars(
             select(DDocuments.code_document)
             .where(DDocuments.type_document_id == document_type["id"])
             .order_by(DDocuments.id.desc())
-            .limit(1)
         )
-        return next_code(last_code, prefix=document_type["value"])
+        return next_available_code(saved_codes, prefix=document_type["value"])
 
     @Slot(str, result=int)
     def supplierIndexForCode(self, code: str) -> int:
@@ -1123,14 +1122,13 @@ class NouveauDocModel(BaseModel):
             raise ValueError("invalid_document")
         code = draft["code"]
         if draft["automaticCode"]:
-            last_code = session.scalar(
+            saved_codes = session.scalars(
                 select(DDocuments.code_document)
                 .where(DDocuments.type_document_id == document_type.id)
                 .order_by(DDocuments.id.desc())
-                .limit(1)
                 .with_for_update()
             )
-            code = next_code(last_code, prefix=document_type.code_type_document)
+            code = next_available_code(saved_codes, prefix=document_type.code_type_document)
         if len(code) > 50:
             raise ValueError("invalid_document")
         if (

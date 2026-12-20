@@ -15,7 +15,6 @@ NouveauClientView {
 
     function openRecord(action, record) {
         behavior.openRecord(action, record);
-        codeField.readOnly = action === "new" && Boolean(backend);
         if (action === "new" && backend)
             backend.generateCode();
     }
@@ -49,14 +48,11 @@ NouveauClientView {
                     : qsTr("Impossible d'enregistrer le client.");
         }
         function onCodeGenerated(code) {
-            if (behavior.mode !== "new")
-                return;
             root.formError = "";
             behavior.applyGeneratedCode(code);
         }
         function onCodeGenerationFailed(code) {
-            if (behavior.mode === "new")
-                root.formError = qsTr("Impossible de générer le code client.");
+            root.formError = qsTr("Impossible de générer le code client.");
         }
         function onPartnerSaved(partnerId, code) {
             root.formError = "";

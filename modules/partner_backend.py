@@ -13,7 +13,7 @@ from database.models.d_reglements import DReglements
 from database.models.d_tiers import DTiers, DTiersTypeTiers
 from database.session import with_session
 from services.base_model import BaseModel
-from services.code_generation import next_code
+from services.code_generation import next_available_code
 from services.list_pagination import ListPagination, PageResult
 from services.logger import get_logger
 from services.user_session import UserSession
@@ -398,12 +398,12 @@ class PartnerEditorModel(BaseModel):
                 DTiers.code_tiers.like(f"{self._code_prefix}%"),
             )
             .order_by(DTiers.id.desc())
-            .limit(1)
         )
         if lock:
             statement = statement.with_for_update()
-        last_code = session.scalar(statement)
-        return next_code(last_code, prefix=self._code_prefix, width=self._code_width)
+        return next_available_code(
+            session.scalars(statement), prefix=self._code_prefix, width=self._code_width
+        )
 
     def _save(self, partner: dict[str, Any], creator_id: int | None) -> dict[str, Any] | str:
         try:
@@ -441,6 +441,15 @@ class PartnerEditorModel(BaseModel):
             session.add(record)
         else:
             record.code_tiers = partner["code"]
+        duplicate = session.scalar(
+            select(DTiers.id).where(
+                DTiers.type_tiers == self._tier_type,
+                DTiers.code_tiers == record.code_tiers,
+                DTiers.id != (record.id or 0),
+            )
+        )
+        if duplicate is not None:
+            return "duplicate_code"
         record.raison_sociale = partner["name"]
         record.nom_commercial = partner["commercialName"]
         record.telephone = partner["phone"]

@@ -402,6 +402,10 @@ NouveauDocView {
     Connections {
         target: root.documentCodeField
         function onTextChanged() { root.trackDraft(); }
+        function onTrailingClicked() {
+            if (root.backend && root.documentType.currentValue)
+                root.backend.generateDocumentCode(root.documentType.currentValue);
+        }
     }
     Connections {
         target: root.documentDate

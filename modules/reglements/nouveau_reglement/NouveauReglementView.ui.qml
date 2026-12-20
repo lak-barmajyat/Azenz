@@ -59,7 +59,14 @@ Rectangle {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: qsTr("Code règlement"); color: Colors.textSecondary; font.pixelSize: 10 }
-                    AzenzTextField { id: code; Layout.fillWidth: true; inputType: "documentCode"; readOnly: root.financialLocked || root.paymentReadOnly }
+                    AzenzTextField {
+                        id: code
+                        Layout.fillWidth: true
+                        inputType: "documentCode"
+                        readOnly: root.financialLocked || root.paymentReadOnly
+                        trailingIcon: "refresh"
+                        trailingToolTip: qsTr("Régénérer le code")
+                    }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true

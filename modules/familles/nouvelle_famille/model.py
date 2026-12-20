@@ -13,7 +13,7 @@ from database.models.d_familles import DFamilles, DFamillesTypeFamille
 from database.models.p_tvas import PTvas
 from database.session import with_session
 from services.base_model import BaseModel
-from services.code_generation import next_code
+from services.code_generation import next_available_code
 from services.logger import get_logger
 from services.user_session import UserSession
 
@@ -179,12 +179,10 @@ class NouvelleFamilleModel(BaseModel):
             select(DFamilles.code_famille)
             .where(DFamilles.code_famille.like("FAM-%"))
             .order_by(DFamilles.id.desc())
-            .limit(1)
         )
         if lock:
             statement = statement.with_for_update()
-        last_code = session.scalar(statement)
-        return next_code(last_code, prefix="FAM-", width=4)
+        return next_available_code(session.scalars(statement), prefix="FAM-", width=4)
 
     def _save(self, family: dict[str, Any], creator_id: int | None) -> dict[str, Any] | str:
         try:
@@ -225,6 +223,15 @@ class NouvelleFamilleModel(BaseModel):
             session.add(record)
         else:
             record.code_famille = family["code"]
+        code = record.code_famille
+        duplicate = session.scalar(
+            select(DFamilles.id).where(
+                DFamilles.code_famille == code,
+                DFamilles.id != (record.id or 0),
+            )
+        )
+        if duplicate is not None:
+            return "duplicate_code"
         record.nom_famille = family["name"]
         record.description = family["description"]
         record.type_famille = family["type"]

@@ -6,6 +6,7 @@ Item {
     property var view: null
     property string mode: "new"
     property var recordId: null
+    property string generatedCode: ""
     signal backRequested
     signal saveRequested(var record)
     signal saved
@@ -13,7 +14,7 @@ Item {
     function collect() {
         return {
             code: view.codeField.text.trim(),
-            automaticCode: mode === "new",
+            automaticCode: mode === "new" && view.codeField.text.trim() === generatedCode,
             name: view.companyField.text.trim(),
             commercialName: view.tradeNameField.text.trim(),
             phone: view.phoneField.text.trim(),
@@ -34,6 +35,7 @@ Item {
         var value = record || {};
         mode = action;
         recordId = value.id === undefined ? null : value.id;
+        generatedCode = "";
         view.codeField.text = value.code || "";
         view.companyField.text = value.name || "";
         view.tradeNameField.text = value.commercialName || "";
@@ -71,14 +73,23 @@ Item {
         saved();
     }
     function applyGeneratedCode(code) {
+        generatedCode = code;
         view.codeField.text = code;
-        dirtyBinding.updateBaselineField("code", code);
+        if (mode === "new")
+            dirtyBinding.updateBaselineField("code", code);
     }
     function discardUnsavedChanges() {
         if (view.backend)
             dirtyBinding.discardChanges();
     }
 
+    Connections {
+        target: root.view ? root.view.codeField : null
+        function onTrailingClicked() {
+            if (root.view.backend)
+                root.view.backend.generateCode();
+        }
+    }
     Connections {
         target: root.view ? root.view.backButton : null
         function onClicked() { root.requestBack(); }

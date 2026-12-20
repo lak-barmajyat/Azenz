@@ -267,6 +267,13 @@ NouveauDocumentView {
                 root.backend.generateDocumentCode(root.typeField.currentValue || "");
         }
     }
+    Connections {
+        target: root.codeField
+        function onTrailingClicked() {
+            if (root.backend && root.typeField.currentValue)
+                root.backend.generateDocumentCode(root.typeField.currentValue);
+        }
+    }
     function requestSave() {
         if (busy)
             return false;

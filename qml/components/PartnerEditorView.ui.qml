@@ -76,6 +76,8 @@ Rectangle {
                                 required: true
                                 placeholderText: root.codePlaceholder
                                 Layout.fillWidth: true
+                                trailingIcon: "refresh"
+                                trailingToolTip: qsTr("Régénérer le code")
                             }
                             InputField {
                                 id: company

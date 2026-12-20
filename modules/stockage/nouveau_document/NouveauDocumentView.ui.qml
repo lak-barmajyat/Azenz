@@ -57,7 +57,14 @@ Rectangle {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 9
-                    InputField { id: code; width: 148; label: qsTr("Code Doc"); placeholderText: qsTr("STK-2025-001") }
+                    InputField {
+                        id: code
+                        width: 148
+                        label: qsTr("Code Doc")
+                        placeholderText: qsTr("STK-2025-001")
+                        trailingIcon: "refresh"
+                        trailingToolTip: qsTr("Régénérer le code")
+                    }
                     Column {
                         width: 185
                         spacing: 4

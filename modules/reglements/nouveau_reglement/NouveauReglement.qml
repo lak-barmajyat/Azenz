@@ -10,6 +10,7 @@ NouveauReglementView {
     property bool financialFieldsLocked: false
     property bool readOnlyPayment: false
     property var allocations: []
+    property string generatedCode: ""
     // qmllint disable unqualified
     readonly property var backend: typeof nouveauReglementModel !== "undefined" ? nouveauReglementModel : null
     // qmllint enable unqualified
@@ -79,7 +80,7 @@ NouveauReglementView {
         });
         return {
             id: paymentId,
-            automaticCode: editorAction !== "edit",
+            automaticCode: editorAction !== "edit" && codeField.text.trim() === generatedCode,
             code: codeField.text.trim(),
             tierId: Number(tierPicker.currentValue || 0),
             date: dateField.hasValue ? Qt.formatDate(dateField.value, "yyyy-MM-dd") : "",
@@ -209,7 +210,7 @@ NouveauReglementView {
         backend.savePayment({
             id: paymentId,
             code: codeField.text,
-            automaticCode: editorAction !== "edit",
+            automaticCode: editorAction !== "edit" && codeField.text.trim() === generatedCode,
             tierId: tierPicker.currentValue,
             date: Qt.formatDate(dateField.value, "yyyy-MM-dd"),
             mode: modePicker.currentText,
@@ -229,10 +230,10 @@ NouveauReglementView {
             root.loadingFields = true;
             root.paymentId = Number(payment.id || 0);
             root.codeField.text = payment.code || "";
+            root.generatedCode = payment.automaticCode ? payment.code || "" : "";
             root.financialFieldsLocked = Boolean(payment.financialLocked);
             root.readOnlyPayment = Boolean(payment.readOnly);
-            root.codeField.readOnly = Boolean(payment.automaticCode) || root.financialFieldsLocked
-                                      || root.readOnlyPayment;
+            root.codeField.readOnly = root.financialFieldsLocked || root.readOnlyPayment;
             root.tierPicker.currentIndex = root.indexForValue(root.backend.tiers, payment.tierId);
             root.dateField.value = new Date(payment.date + "T00:00:00");
             root.dateField.hasValue = true;
@@ -257,12 +258,22 @@ NouveauReglementView {
                               : qsTr("Impossible d’enregistrer le règlement.");
         }
         function onPaymentSaved(id, code) {
+            root.generatedCode = code;
+            root.codeField.text = code;
             root.captureDraftBaseline();
             root.saved(id, code);
             root.backRequested();
         }
     }
-    Connections { target: root.codeField; function onTextChanged() { root.markDirty(); } }
+    Connections {
+        target: root.codeField
+        function onTextChanged() { root.markDirty(); }
+        function onTrailingClicked() {
+            if (root.backend && !root.financialFieldsLocked && !root.readOnlyPayment)
+                root.backend.generateCode(root.dateField.hasValue
+                    ? Qt.formatDate(root.dateField.value, "yyyy-MM-dd") : "");
+        }
+    }
     Connections { target: root.tierPicker; function onActivated(index) { root.markDirty(); } }
     Connections {
         target: root.documentPicker
@@ -280,8 +291,20 @@ NouveauReglementView {
     }
     Connections {
         target: root.dateField
-        function onDateEdited(value) { root.markDirty(); }
+        function onDateEdited(value) {
+            root.markDirty();
+        }
         function onDateCleared() { root.markDirty(); }
+    }
+    Connections {
+        target: root.backend
+        function onCodeGenerated(code) {
+            root.generatedCode = code;
+            root.codeField.text = code;
+        }
+        function onCodeGenerationFailed(code) {
+            root.errorMessage = qsTr("Impossible de générer le code règlement.");
+        }
     }
     Connections { target: root.modePicker; function onActivated(index) { root.markDirty(); } }
     Connections { target: root.statusPicker; function onActivated(index) { root.markDirty(); } }

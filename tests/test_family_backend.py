@@ -57,14 +57,15 @@ class FamilyBackendTests(unittest.TestCase):
 
     def test_generated_code_uses_the_shared_family_series(self) -> None:
         session = Mock()
-        session.scalar.return_value = "FAM-0008"
+        session.scalars.return_value = ["FAM-0008"]
         code = NouvelleFamilleModel._query_next_code.__wrapped__(self.editor_model, session=session)
         self.assertEqual(code, "FAM-0009")
 
     def test_save_rechecks_code_and_stores_vat_and_creator(self) -> None:
         session = Mock()
         session.get.return_value = None
-        session.scalar.side_effect = [5, "FAM-0008"]
+        session.scalar.side_effect = [5, None]
+        session.scalars.return_value = ["FAM-0008"]
 
         def assign_id(record: DFamilles) -> None:
             record.id = 9

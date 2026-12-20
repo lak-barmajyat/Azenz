@@ -179,6 +179,8 @@ Rectangle {
                             id: documentCode
                             objectName: "nouveauDocAchatCode"
                             Layout.fillWidth: true
+                            trailingIcon: "refresh"
+                            trailingToolTip: qsTr("Régénérer le code")
                         }
                     }
                     ColumnLayout {

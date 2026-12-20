@@ -15,7 +15,6 @@ NouveauFournisseurView {
 
     function openRecord(action, record) {
         behavior.openRecord(action, record);
-        codeField.readOnly = action === "new" && Boolean(backend);
         if (action === "new" && backend)
             backend.generateCode();
     }
@@ -49,14 +48,11 @@ NouveauFournisseurView {
                     : qsTr("Impossible d'enregistrer le fournisseur.");
         }
         function onCodeGenerated(code) {
-            if (behavior.mode !== "new")
-                return;
             root.formError = "";
             behavior.applyGeneratedCode(code);
         }
         function onCodeGenerationFailed(code) {
-            if (behavior.mode === "new")
-                root.formError = qsTr("Impossible de générer le code fournisseur.");
+            root.formError = qsTr("Impossible de générer le code fournisseur.");
         }
         function onPartnerSaved(partnerId, code) {
             root.formError = "";

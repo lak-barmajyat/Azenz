@@ -68,6 +68,7 @@ class PartnerBackendTests(unittest.TestCase):
         self.addCleanup(model.shutdown)
         session = Mock()
         session.get.return_value = None
+        session.scalar.return_value = None
 
         def assign_id(record: DTiers) -> None:
             record.id = 42
@@ -97,9 +98,9 @@ class PartnerBackendTests(unittest.TestCase):
         self.addCleanup(client_model.shutdown)
         self.addCleanup(supplier_model.shutdown)
         client_session = Mock()
-        client_session.scalar.return_value = "CLI-0040"
+        client_session.scalars.return_value = ["CLI-0040"]
         supplier_session = Mock()
-        supplier_session.scalar.return_value = "FRN-0020"
+        supplier_session.scalars.return_value = ["FRN-0020"]
         client_code = PartnerEditorModel._query_next_code.__wrapped__(
             client_model, session=client_session
         )
@@ -114,7 +115,8 @@ class PartnerBackendTests(unittest.TestCase):
         self.addCleanup(model.shutdown)
         session = Mock()
         session.get.return_value = None
-        session.scalar.return_value = "CLI-0040"
+        session.scalars.return_value = ["CLI-0040"]
+        session.scalar.return_value = None
 
         def assign_id(record: DTiers) -> None:
             record.id = 41

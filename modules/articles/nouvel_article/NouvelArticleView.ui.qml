@@ -92,6 +92,8 @@ Rectangle {
                                         required: true
                                         placeholderText: qsTr("Ex : ART-1026")
                                         Layout.preferredWidth: 170
+                                        trailingIcon: "refresh"
+                                        trailingToolTip: qsTr("Régénérer le code")
                                     }
                                     InputField {
                                         id: designation

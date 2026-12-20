@@ -5,6 +5,7 @@ NouvelleFamilleView {
     id: root
     property string mode: "new"
     property var recordId: null
+    property string generatedCode: ""
     signal backRequested
     signal saveRequested(var record)
     signal saved
@@ -18,7 +19,7 @@ NouvelleFamilleView {
     function collect() {
         return {
             code: codeField.text.trim(),
-            automaticCode: mode === "new",
+            automaticCode: mode === "new" && codeField.text.trim() === generatedCode,
             name: nameField.text.trim(),
             description: descriptionField.text.trim(),
             type: String(typeField.currentValue || "Marchandise"),
@@ -34,7 +35,7 @@ NouvelleFamilleView {
         mode = action;
         recordId = value.id === undefined ? null : value.id;
         codeField.text = value.code || "";
-        codeField.readOnly = action === "new" && Boolean(backend);
+        generatedCode = "";
         nameField.text = value.name || "";
         descriptionField.text = value.description || "";
         var typeValues = ["Marchandise", "Service", "Numérique", "Matière première"];
@@ -74,8 +75,10 @@ NouvelleFamilleView {
         saved();
     }
     function applyGeneratedCode(code) {
+        generatedCode = code;
         codeField.text = code;
-        dirtyBinding.updateBaselineField("code", code);
+        if (mode === "new")
+            dirtyBinding.updateBaselineField("code", code);
     }
     function discardUnsavedChanges() {
         if (backend)
@@ -83,19 +86,23 @@ NouvelleFamilleView {
     }
 
     Connections {
+        target: root.codeField
+        function onTrailingClicked() {
+            if (root.backend)
+                root.backend.generateCode();
+        }
+    }
+    Connections {
         target: root.backend
         function onValidationFailed(code) {
             root.formError = qsTr("Vérifiez les informations saisies.");
         }
         function onCodeGenerated(code) {
-            if (root.mode !== "new")
-                return;
             root.formError = "";
             root.applyGeneratedCode(code);
         }
         function onCodeGenerationFailed(code) {
-            if (root.mode === "new")
-                root.formError = qsTr("Impossible de générer le code famille.");
+            root.formError = qsTr("Impossible de générer le code famille.");
         }
         function onSaveFailed(code) {
             root.formError = code === "duplicate_code"
