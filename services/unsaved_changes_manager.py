@@ -34,6 +34,22 @@ class UnsavedChangesManager(QObject):
         model.dirtyChanged.connect(self._on_dirty_changed)
         self.dirtyFormsChanged.emit()
 
+    @Slot()
+    def reset(self) -> None:
+        """Forget every form and pending action at a session boundary."""
+        for model in self._forms.values():
+            try:
+                model.dirtyChanged.disconnect(self._on_dirty_changed)
+            except RuntimeError:
+                pass
+        self._forms.clear()
+        self._affected_ids = []
+        self._pending_action = ""
+        self._save_queue = []
+        self._current_save = ""
+        self.dirtyFormsChanged.emit()
+        self.affectedFormsChanged.emit()
+
     @Property(list, notify=dirtyFormsChanged)
     def dirtyForms(self) -> list[dict[str, Any]]:
         return [self._describe(model) for model in self._forms.values() if model.dirty]

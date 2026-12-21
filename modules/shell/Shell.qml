@@ -37,6 +37,7 @@ ShellView {
         purchases: "purchases",
         payments: "payments",
         stock: "stock",
+        articles: "articles",
         clients: "clients",
         suppliers: "suppliers",
         families: "families"
@@ -650,6 +651,32 @@ ShellView {
         currentPage = "dashboard";
         visitedPages = ({});
         pageHistory = [];
+        lastModulePages = ({
+            sales: "sales",
+            purchases: "purchases",
+            payments: "payments",
+            stock: "stock",
+            articles: "articles",
+            clients: "clients",
+            suppliers: "suppliers",
+            families: "families"
+        });
+        directoryModule = "";
+        directoryRecord = ({});
+        articleAction = "new";
+        articleRecord = ({});
+        documentAction = "new";
+        documentId = 0;
+        purchaseDocumentAction = "new";
+        purchaseDocumentId = 0;
+        stockDocumentAction = "new";
+        stockDocumentId = 0;
+        paymentAction = "new";
+        paymentId = 0;
+        paymentCategory = "clients";
+        paymentEditorReturnPage = "payments";
+        salesDocumentReturnPage = "sales";
+        purchaseDocumentReturnPage = "purchases";
         pendingDirectoryOpen = false;
         pendingArticleOpen = false;
         pendingSalesOpen = false;

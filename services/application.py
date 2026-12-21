@@ -1,6 +1,8 @@
 """Qt objects stay alive here until the application event loop finishes."""
 
-from PySide6.QtCore import QUrl
+from collections.abc import Callable
+
+from PySide6.QtCore import QObject, QUrl, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -28,6 +30,92 @@ from services.unsaved_changes_manager import UnsavedChangesManager
 from services.user_session import UserSession
 
 
+class SessionLifecycle(QObject):
+    """Own all models and cached backend state for one authenticated session."""
+
+    def __init__(
+        self,
+        engine: QQmlApplicationEngine,
+        user_session: UserSession,
+        unsaved_changes_manager: UnsavedChangesManager,
+    ) -> None:
+        super().__init__(engine)
+        self._engine = engine
+        self._user_session = user_session
+        self._unsaved_changes_manager = unsaved_changes_manager
+        self._models: dict[str, QObject] = {}
+        for name in self._model_factories():
+            self._engine.rootContext().setContextProperty(name, None)
+
+    def _model_factories(self) -> dict[str, Callable[[], QObject]]:
+        parent = self._engine
+        manager = self._unsaved_changes_manager
+        session = self._user_session
+        return {
+            "nouveauDocModel": lambda: NouveauDocModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouveauDocAchatsModel": lambda: NouveauDocAchatsModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouveauDocumentModel": lambda: NouveauDocumentModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouvelArticleModel": lambda: NouvelArticleModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouveauClientModel": lambda: NouveauClientModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouveauFournisseurModel": lambda: NouveauFournisseurModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouvelleFamilleModel": lambda: NouvelleFamilleModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "nouveauReglementModel": lambda: NouveauReglementModel(
+                parent, user_session=session, unsaved_changes_manager=manager
+            ),
+            "listeVentesModel": lambda: ListeVentesModel(parent),
+            "listeAchatsModel": lambda: ListeAchatsModel(parent),
+            "listeStockModel": lambda: ListeStockModel(parent),
+            "listeArticlesModel": lambda: ListeArticlesModel(parent),
+            "listeClientsModel": lambda: ListeClientsModel(parent),
+            "listeFournisseursModel": lambda: ListeFournisseursModel(parent),
+            "listeFamillesModel": lambda: ListeFamillesModel(parent),
+            "listeReglementsModel": lambda: ListeReglementsModel(parent),
+        }
+
+    @Slot()
+    def startSession(self) -> None:
+        if self._models:
+            return
+        for name, factory in self._model_factories().items():
+            model = factory()
+            self._models[name] = model
+            self._engine.rootContext().setContextProperty(name, model)
+
+    @Slot()
+    def endSession(self) -> None:
+        if not self._models:
+            self._unsaved_changes_manager.reset()
+            return
+        models = list(self._models.items())
+        self._models = {}
+        for name, _model in models:
+            self._engine.rootContext().setContextProperty(name, None)
+        for _name, model in reversed(models):
+            shutdown = getattr(model, "shutdown", None)
+            if callable(shutdown):
+                shutdown()
+            model.deleteLater()
+        self._unsaved_changes_manager.reset()
+
+    @Slot()
+    def shutdown(self) -> None:
+        self.endSession()
+
+
 def run_application(argv: list[str]) -> int:
     app = QGuiApplication(argv)
     app.setApplicationName("Azenz")
@@ -36,78 +124,17 @@ def run_application(argv: list[str]) -> int:
     connection_monitor = DatabaseConnectionMonitor(engine)
     user_session = UserSession()
     unsaved_changes_manager = UnsavedChangesManager(engine)
-    document_model = NouveauDocModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    purchase_document_model = NouveauDocAchatsModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    stock_document_model = NouveauDocumentModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    article_editor_model = NouvelArticleModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    client_editor_model = NouveauClientModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    supplier_editor_model = NouveauFournisseurModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    family_editor_model = NouvelleFamilleModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
-    app.aboutToQuit.connect(document_model.shutdown)
-    app.aboutToQuit.connect(purchase_document_model.shutdown)
-    app.aboutToQuit.connect(stock_document_model.shutdown)
-    app.aboutToQuit.connect(article_editor_model.shutdown)
-    app.aboutToQuit.connect(client_editor_model.shutdown)
-    app.aboutToQuit.connect(supplier_editor_model.shutdown)
-    app.aboutToQuit.connect(family_editor_model.shutdown)
+    session_lifecycle = SessionLifecycle(engine, user_session, unsaved_changes_manager)
+    app.aboutToQuit.connect(session_lifecycle.shutdown)
     app.aboutToQuit.connect(connection_monitor.shutdown)
-    engine.rootContext().setContextProperty("nouveauDocModel", document_model)
-    engine.rootContext().setContextProperty("nouveauDocAchatsModel", purchase_document_model)
-    engine.rootContext().setContextProperty("nouveauDocumentModel", stock_document_model)
-    engine.rootContext().setContextProperty("nouvelArticleModel", article_editor_model)
-    engine.rootContext().setContextProperty("nouveauClientModel", client_editor_model)
-    engine.rootContext().setContextProperty("nouveauFournisseurModel", supplier_editor_model)
-    engine.rootContext().setContextProperty("nouvelleFamilleModel", family_editor_model)
     engine.rootContext().setContextProperty("unsavedChangesManager", unsaved_changes_manager)
     model = LoginModel(engine, user_session=user_session)
-    sales_model = ListeVentesModel(engine)
-    purchase_model = ListeAchatsModel(engine)
-    stock_model = ListeStockModel(engine)
-    article_model = ListeArticlesModel(engine)
-    client_model = ListeClientsModel(engine)
-    supplier_model = ListeFournisseursModel(engine)
-    family_model = ListeFamillesModel(engine)
-    payments_model = ListeReglementsModel(engine)
-    payment_editor_model = NouveauReglementModel(
-        engine, user_session=user_session, unsaved_changes_manager=unsaved_changes_manager
-    )
     engine.addImportPath(str(PROJECT_ROOT))
     engine.addImportPath(str(QML_DIR))
     engine.rootContext().setContextProperty("loginModel", model)
-    engine.rootContext().setContextProperty("listeVentesModel", sales_model)
-    engine.rootContext().setContextProperty("listeAchatsModel", purchase_model)
-    engine.rootContext().setContextProperty("listeStockModel", stock_model)
-    engine.rootContext().setContextProperty("listeArticlesModel", article_model)
-    engine.rootContext().setContextProperty("listeClientsModel", client_model)
-    engine.rootContext().setContextProperty("listeFournisseursModel", supplier_model)
-    engine.rootContext().setContextProperty("listeFamillesModel", family_model)
-    engine.rootContext().setContextProperty("listeReglementsModel", payments_model)
-    engine.rootContext().setContextProperty("nouveauReglementModel", payment_editor_model)
+    engine.rootContext().setContextProperty("sessionLifecycle", session_lifecycle)
     engine.rootContext().setContextProperty("databaseConnectionMonitor", connection_monitor)
     app.aboutToQuit.connect(model.shutdown)
-    app.aboutToQuit.connect(sales_model.shutdown)
-    app.aboutToQuit.connect(purchase_model.shutdown)
-    app.aboutToQuit.connect(stock_model.shutdown)
-    app.aboutToQuit.connect(article_model.shutdown)
-    app.aboutToQuit.connect(client_model.shutdown)
-    app.aboutToQuit.connect(supplier_model.shutdown)
-    app.aboutToQuit.connect(family_model.shutdown)
-    app.aboutToQuit.connect(payments_model.shutdown)
-    app.aboutToQuit.connect(payment_editor_model.shutdown)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "App.qml")))
     if not engine.rootObjects():
         raise RuntimeError("Unable to load the application UI")

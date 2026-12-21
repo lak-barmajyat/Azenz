@@ -179,14 +179,51 @@ class ShellHistoryTests(unittest.TestCase):
         self.client_form.captureBaseline({"name": "Atlas"})
         self.sales_form.updateDraft({"code": "FA-002"})
         self.client_form.updateDraft({"name": "Azenz"})
+        logout_spy = QSignalSpy(self.shell.logoutRequested)
 
         self.invoke("handleMenuCommand", "logout")
         self.app.processEvents()
 
+        self.assertEqual(logout_spy.count(), 0)
         self.assertEqual(
             {form["id"] for form in self.manager.affectedForms},
             {"sales-document", "client"},
         )
+
+    def test_logout_reset_destroys_views_and_clears_navigation_state(self) -> None:
+        self.invoke("showPage", "sales", True)
+        self.invoke("openSalesDocument", "edit", 42, "payments/edit")
+        self.invoke("showPage", "payments", True)
+        self.app.processEvents()
+        self.assertIsNotNone(self.shell.property("sales"))
+        self.assertIsNotNone(self.shell.property("document"))
+        self.assertIsNotNone(self.shell.property("payments"))
+
+        self.invoke("resetAfterLogout")
+        self.app.processEvents()
+
+        self.assertEqual(self.shell.property("currentPage"), "dashboard")
+        self.assertEqual(self.shell.property("pageHistory").toVariant(), [])
+        self.assertEqual(self.shell.property("visitedPages").toVariant(), {})
+        self.assertEqual(
+            self.shell.property("lastModulePages").toVariant(),
+            {
+                "sales": "sales",
+                "purchases": "purchases",
+                "payments": "payments",
+                "stock": "stock",
+                "articles": "articles",
+                "clients": "clients",
+                "suppliers": "suppliers",
+                "families": "families",
+            },
+        )
+        self.assertEqual(self.shell.property("documentAction"), "new")
+        self.assertEqual(self.shell.property("documentId"), 0)
+        self.assertEqual(self.shell.property("salesDocumentReturnPage"), "sales")
+        self.assertIsNone(self.shell.property("sales"))
+        self.assertIsNone(self.shell.property("document"))
+        self.assertIsNone(self.shell.property("payments"))
 
     def test_file_menu_creation_commands_open_editors(self) -> None:
         commands = [

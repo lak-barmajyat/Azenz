@@ -104,6 +104,10 @@ ApplicationWindow {
         anchors.fill: parent
         visible: !app.signedIn
         onAuthenticated: function (username) {
+            // qmllint disable unqualified
+            if (typeof sessionLifecycle !== "undefined")
+                sessionLifecycle.startSession();
+            // qmllint enable unqualified
             shell.userName = username;
             app.signedIn = true;
         }
@@ -160,13 +164,17 @@ ApplicationWindow {
                 unavailableDialog.open();
         }
         onLogoutRequested: {
+            shell.resetAfterLogout();
+            // qmllint disable unqualified
+            if (typeof sessionLifecycle !== "undefined")
+                sessionLifecycle.endSession();
+            // qmllint enable unqualified
             // qmllint disable unqualified
             if (typeof loginModel !== "undefined")
                 loginModel.logout();
             // qmllint enable unqualified
             app.signedIn = false;
             app.currentPage = "dashboard";
-            shell.resetAfterLogout();
             app.salesRecords = [];
             app.purchaseRecords = [];
             app.paymentRecords = [];
