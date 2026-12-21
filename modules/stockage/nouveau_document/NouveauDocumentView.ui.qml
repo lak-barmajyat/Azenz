@@ -114,12 +114,21 @@ Rectangle {
             Item { Layout.fillWidth: true }
             Label { text: root.formError !== "" ? root.formError : qsTr("Modifier ou supprimer depuis Actions"); color: root.formError !== "" ? Colors.danger : Colors.textSecondary; font.pixelSize: 11 }
         }
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
-            AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; size: "compact" }
-            AzenzButton { id: create; objectName: "stockNewDocument"; text: qsTr("Nouveau document"); iconName: "add"; variant: "secondary"; size: "compact" }
-            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; size: "compact"; enabled: !root.busy && root.canSave }
+            Layout.preferredHeight: 58
+            color: Colors.surface
+            border.color: Colors.border
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; size: "compact" }
+                AzenzButton { id: create; objectName: "stockNewDocument"; text: qsTr("Nouveau document"); iconName: "add"; variant: "secondary"; size: "compact" }
+                AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; size: "compact"; enabled: !root.busy && root.canSave }
+            }
         }
     }
 }

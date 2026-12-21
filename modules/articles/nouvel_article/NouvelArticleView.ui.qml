@@ -400,7 +400,7 @@ Rectangle {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
+            Layout.preferredHeight: 58
             color: Colors.surface
             border.color: Colors.border
             RowLayout {

@@ -147,15 +147,6 @@ Rectangle {
             footerSummary: qsTr("%1 affectation(s) • Double-cliquez pour ouvrir").arg(root.allocationRows.length)
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            FinancialTotal { title: qsTr("Montant règlement"); amountText: root.paymentTotalText; Layout.preferredWidth: 180 }
-            FinancialTotal { title: qsTr("Montant affecté"); amountText: root.allocatedTotalText; Layout.preferredWidth: 180 }
-            FinancialTotal { title: qsTr("Montant non affecté"); amountText: root.unallocatedTotalText; emphasized: true; Layout.preferredWidth: 190 }
-            Item { Layout.fillWidth: true }
-        }
-
         Label {
             text: root.allocationWarning
             visible: text !== ""
@@ -166,11 +157,39 @@ Rectangle {
 
         Label { text: root.errorMessage; visible: text !== ""; color: Colors.danger; Layout.fillWidth: true }
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
-            AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; enabled: !root.busy }
-            AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy && !root.paymentReadOnly && root.canSave }
+            Layout.preferredHeight: 66
+            color: Colors.surface
+            radius: 4
+            border.color: Colors.border
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                FinancialTotal {
+                    title: qsTr("Montant règlement")
+                    amountText: root.paymentTotalText
+                    Layout.preferredWidth: root.width < 900 ? 136 : 180
+                    Layout.fillHeight: true
+                }
+                FinancialTotal {
+                    title: qsTr("Montant affecté")
+                    amountText: root.allocatedTotalText
+                    Layout.preferredWidth: root.width < 900 ? 136 : 180
+                    Layout.fillHeight: true
+                }
+                FinancialTotal {
+                    title: qsTr("Montant non affecté")
+                    amountText: root.unallocatedTotalText
+                    emphasized: true
+                    Layout.preferredWidth: root.width < 900 ? 155 : 190
+                    Layout.fillHeight: true
+                }
+                Item { Layout.fillWidth: true }
+                AzenzButton { id: back; text: qsTr("Retour"); iconName: "left"; variant: "secondary"; enabled: !root.busy }
+                AzenzButton { id: save; text: qsTr("Enregistrer"); iconName: "save"; enabled: !root.busy && !root.paymentReadOnly && root.canSave }
+            }
         }
     }
 }
